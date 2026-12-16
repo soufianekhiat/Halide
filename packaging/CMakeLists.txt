@@ -60,7 +60,7 @@ install(
 )
 
 if (WITH_AUTOSCHEDULERS)
-    set(autoschedulers Halide_Adams2019 Halide_Li2018 Halide_Mullapudi2016 Halide_Anderson2021)
+    set(autoschedulers Halide_Adams2019 Halide_Li2018 Halide_Mullapudi2016 Halide_Anderson2021 Halide_Sioutas2020)
 
     # Autoscheduler plugins are compiled, platform-specific shared libraries,
     # but they are dlopen()'d by the generator process at Generator run time
