@@ -234,6 +234,7 @@ tests(
     func_tuple_types_mismatch.cpp
     func_tuple_update_types_mismatch.cpp
     func_vec.cpp
+    functional_combinators.cpp
     fuse.cpp
     fuse_gpu_threads.cpp
     fuse_same_var.cpp
