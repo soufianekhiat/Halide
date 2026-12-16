@@ -221,6 +221,7 @@ tests(
     fold_storage_not_applied.cpp
     for_each_element.cpp
     force_onto_stack.cpp
+    forward_diff.cpp
     forward_on_undefined_buffer.cpp
     func_expr_dim_mismatch.cpp
     func_expr_type_mismatch.cpp
