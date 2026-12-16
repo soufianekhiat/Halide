@@ -186,6 +186,21 @@
         }
       ]
     },
+    "trace-viz": {
+      "description": "Dependencies needed to build HalideTraceViz",
+      "dependencies": [
+        {
+          "name": "ffmpeg",
+          "default-features": false,
+          "features": [
+            "avcodec",
+            "avformat",
+            "swscale",
+            "x264"
+          ]
+        }
+      ]
+    },
     "wasm-executor": {
       "description": "Include built-in WASM executor",
       "dependencies": [
