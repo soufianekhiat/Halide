@@ -345,9 +345,9 @@ static bool test_cross_validate() {
     return true;
 }
 
-// ── New tests for additional coverage ────────────────────────────────────────
+// -- New tests for additional coverage ----------------------------------------
 
-// Test 9: division — quotient rule with param in numerator and denominator
+// Test 9: division - quotient rule with param in numerator and denominator
 // f(x,y) = p * (x+1) / (y+2)           -> d/dp = (x+1)/(y+2)
 // g(x,y) = cast<float>(x+1) / (p+1)    -> d/dp = -(x+1)/(p+1)^2
 static bool test_division() {
@@ -398,7 +398,7 @@ static bool test_division() {
     return true;
 }
 
-// Test 10: min and max — conditional derivative
+// Test 10: min and max - conditional derivative
 // f(x,y) = min(p * cast<float>(x), cast<float>(y+1))
 // d/dp = select(p*x < y+1, x, 0)   i.e. x when p*x is the smaller value
 // g(x,y) = max(p * cast<float>(x), cast<float>(y+1))
@@ -633,7 +633,7 @@ static bool test_atan2() {
     return true;
 }
 
-// Test 16: abs intrinsic — |p * (x - N/2)|
+// Test 16: abs intrinsic - |p * (x - N/2)|
 // d/dp |p*(x-cx)| = |x-cx|  (= (x-cx)*sign(p*(x-cx)) but since p>0: sign = sign(x-cx))
 static bool test_abs_intrinsic() {
     Param<float> p;
@@ -665,7 +665,7 @@ static bool test_abs_intrinsic() {
     return true;
 }
 
-// Test 17: lerp intrinsic — lerp(a, b, p) = a*(1-p) + b*p
+// Test 17: lerp intrinsic - lerp(a, b, p) = a*(1-p) + b*p
 // f(x,y) = lerp(cast<float>(x), cast<float>(y+1), p)
 // d/dp = (y+1) - x
 static bool test_lerp_intrinsic() {
@@ -734,7 +734,7 @@ static bool test_three_stage_chain() {
     return true;
 }
 
-// Test 19: prefix sum scan — d/dp f(i) = i*(i+1)/2
+// Test 19: prefix sum scan - d/dp f(i) = i*(i+1)/2
 // scan(x) = 0; scan(r) = scan(r-1) + p * cast<float>(r)  for r in [1, N-1]
 // After scan: scan(i) = p * i*(i+1)/2
 // Tangent: dtangent(x) = 0; dtangent(r) = dtangent(r-1) + cast<float>(r)
@@ -767,7 +767,7 @@ static bool test_prefix_sum() {
     return true;
 }
 
-// Test 20: independent param — output does not depend on p → tangent = 0
+// Test 20: independent param - output does not depend on p -> tangent = 0
 // f(x,y) = cast<float>(x*x) + cast<float>(y)  (no p)
 static bool test_independent_param() {
     Param<float> p;
@@ -828,7 +828,7 @@ static bool test_2d_reduction() {
     return true;
 }
 
-// Test 22: basis-vector JVP for Buffer — one-pixel perturbation
+// Test 22: basis-vector JVP for Buffer - one-pixel perturbation
 // f(x,y) = inp(x,y) * (cast<float>(x) + cast<float>(y) + 1.0f)
 // tangent = 1 at (px, py), 0 elsewhere
 // d/d(inp(px,py)) f(x,y) = select(x==px && y==py, px+py+1, 0)
@@ -870,7 +870,7 @@ static bool test_buffer_basis_vector() {
     return true;
 }
 
-// Test 23: multi-param map — differentiate w.r.t. each of two scalar params
+// Test 23: multi-param map - differentiate w.r.t. each of two scalar params
 // f(x,y) = p1 * cast<float>(x) + p2 * cast<float>(y)
 // Directional derivative (1,0): d/dp1 = x
 // Directional derivative (0,1): d/dp2 = y
@@ -923,7 +923,7 @@ static bool test_multi_param_map() {
     return true;
 }
 
-// Test 24: propagate_tangents(Func, Buffer<>, Func) — second API overload with concrete Buffer<>
+// Test 24: propagate_tangents(Func, Buffer<>, Func) - second API overload with concrete Buffer<>
 // f(x,y) = buf(x,y) * 3.0f
 // Tangent direction: all-ones -> d_f = 3 everywhere
 static bool test_concrete_buffer_overload() {
@@ -958,7 +958,7 @@ static bool test_concrete_buffer_overload() {
     return true;
 }
 
-// Test 25: hyperbolic functions — sinh, cosh, tanh
+// Test 25: hyperbolic functions - sinh, cosh, tanh
 // f(x,y) = sinh(p * x/W)  d/dp = cosh(p*x/W) * x/W
 // g(x,y) = cosh(p * x/W)  d/dp = sinh(p*x/W) * x/W
 // h(x,y) = tanh(p * x/W)  d/dp = (x/W) / cosh(p*x/W)^2
@@ -1028,7 +1028,7 @@ static bool test_hyperbolic() {
     return true;
 }
 
-// Test 26: zero-tangent cases — floor, ceil, mod
+// Test 26: zero-tangent cases - floor, ceil, mod
 // These are piecewise constant (discontinuous), so their tangent is zero.
 static bool test_zero_tangent_cases() {
     Param<float> p;
@@ -1132,7 +1132,7 @@ static bool test_buffer_multistage() {
     return true;
 }
 
-// Test 28: mixed Param + Buffer — differentiate w.r.t. buffer while param is also present
+// Test 28: mixed Param + Buffer - differentiate w.r.t. buffer while param is also present
 // f(x,y) = p * inp(x,y) + inp(x,y) * inp(x,y)
 // Tangent w.r.t. inp (all-ones direction), p = 2:
 // d_f = p * 1 + 2 * inp(x,y) * 1 = p + 2 * inp(x,y)
@@ -1176,7 +1176,7 @@ static bool test_mixed_param_buffer() {
     return true;
 }
 
-// Test 29: inverse trig functions — asin, acos, tan, atan
+// Test 29: inverse trig functions - asin, acos, tan, atan
 // All differentiated w.r.t. p, using inputs in their valid domains.
 static bool test_inverse_trig() {
     Param<float> p;
@@ -1271,7 +1271,7 @@ static bool test_inverse_trig() {
     return true;
 }
 
-// Test 30: inverse hyperbolic functions — asinh, acosh, atanh
+// Test 30: inverse hyperbolic functions - asinh, acosh, atanh
 static bool test_inverse_hyperbolic() {
     Param<float> p;
     p.set(0.5f);
@@ -1300,7 +1300,7 @@ static bool test_inverse_hyperbolic() {
             }
         }
     }
-    // acosh(1 + p*(x+1)/W):  domain requires input > 1 — the +1 offset ensures this.
+    // acosh(1 + p*(x+1)/W):  domain requires input > 1 - the +1 offset ensures this.
     // a = 1 + p*(x+1)/W,  da/dp = (x+1)/W
     // d/dp = da/dp / (sqrt(a-1) * sqrt(a+1))
     {
@@ -1323,7 +1323,7 @@ static bool test_inverse_hyperbolic() {
         }
     }
     // atanh(p*x/W):  d/dp = (x/W) / (1 - (p*x/W)^2)
-    // Domain: |input| < 1 — p*x/W in [0, 0.4], safe.
+    // Domain: |input| < 1 - p*x/W in [0, 0.4], safe.
     {
         Func h("h_atanh");
         h(x, y) = atanh(p * cast<float>(x) / cast<float>(W));
@@ -1348,8 +1348,8 @@ static bool test_inverse_hyperbolic() {
 }
 
 // Test 31: fast_inverse and fast_inverse_sqrt
-// fast_inverse(a) ≈ 1/a;  d/dp fast_inverse(p*(x+1)) ≈ -(x+1)/(p*(x+1))^2 = -1/(p^2*(x+1))
-// fast_inverse_sqrt(a) ≈ 1/sqrt(a);  d/dp ≈ -0.5*(x+1)/(p*(x+1))^(3/2)
+// fast_inverse(a) ~= 1/a;  d/dp fast_inverse(p*(x+1)) ~= -(x+1)/(p*(x+1))^2 = -1/(p^2*(x+1))
+// fast_inverse_sqrt(a) ~= 1/sqrt(a);  d/dp ~= -0.5*(x+1)/(p*(x+1))^(3/2)
 // Both use hardware approximations (~12-bit mantissa accuracy on x86 rcpps/rsqrtps),
 // so we use a loose tolerance of 1e-2 (1%) to accommodate the approximation error.
 static bool test_fast_math() {
@@ -1434,7 +1434,7 @@ static bool test_likely_passthrough() {
     return true;
 }
 
-// Test 33: bitwise operations — zero tangent
+// Test 33: bitwise operations - zero tangent
 // Bitwise ops are piecewise constant on integers; their tangent is zero.
 // f(x,y) = p * cast<float>(x & 3)
 // d/dp = cast<float>(x & 3)   (the & has zero tangent; p's tangent is 1)
@@ -1464,7 +1464,7 @@ static bool test_bitwise_zero_tangent() {
     return true;
 }
 
-// Test 34: round and trunc — zero tangent (completes rounding coverage alongside test 26)
+// Test 34: round and trunc - zero tangent (completes rounding coverage alongside test 26)
 // round()/trunc() are piecewise constant like floor()/ceil().
 static bool test_round_trunc_zero_tangent() {
     Param<float> p;
