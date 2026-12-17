@@ -55,7 +55,7 @@ param(
     [int]    $Height                = 1080,
     # Halide events per video frame. Small lessons do only a handful of stores,
     # so the default 10000 in HalideTraceViz's own docs produces a blank flash.
-    # 1 gives one frame per store/load event — most dramatic visualization.
+    # 1 gives one frame per store/load event - most dramatic visualization.
     [int]    $Timestep              = 1,
     [int]    $Fps                   = 30,
     # How many frames to hold after the trace ends (so the final image stays

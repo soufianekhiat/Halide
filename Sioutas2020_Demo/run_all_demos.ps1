@@ -13,14 +13,14 @@ param(
     [switch]$NoGPU      # Pass -NoGPU to skip GPU execution benchmarks
 )
 
-# Autoscheduler DLLs — all from build dir to avoid Halide.dll version conflicts
+# Autoscheduler DLLs - all from build dir to avoid Halide.dll version conflicts
 $Sioutas     = "$BuildDir\src\autoschedulers\sioutas2020\Release\autoschedule_sioutas2020.dll"
 $Anderson    = "$BuildDir\src\autoschedulers\anderson2021\Release\autoschedule_anderson2021.dll"
 $Adams2019   = "$BuildDir\src\autoschedulers\adams2019\Release\autoschedule_adams2019.dll"
 $Li2018      = "$BuildDir\src\autoschedulers\li2018\Release\autoschedule_li2018.dll"
 $Mullapudi   = "$BuildDir\src\autoschedulers\mullapudi2016\Release\autoschedule_mullapudi2016.dll"
 
-# Make Halide.dll visible (build dir only — mixing build+install DLLs causes crashes)
+# Make Halide.dll visible (build dir only - mixing build+install DLLs causes crashes)
 $env:PATH = "$BuildDir\bin\Release;$env:PATH"
 
 # Enable GPU execution benchmarks unless -NoGPU is passed.

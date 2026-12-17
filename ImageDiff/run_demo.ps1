@@ -46,9 +46,9 @@ $runDeblur  = (-not $anyOnly) -or $DeblurOnly
 $runTexture = (-not $anyOnly) -or $TextureOnly
 $runNormals = (-not $anyOnly) -or $NormalsOnly
 
-# ═══════════════════════════════════════════════════════════════════════════
+# ===========================================================================
 # Helper: run an exe, show key lines live, return full output
-# ═══════════════════════════════════════════════════════════════════════════
+# ===========================================================================
 function Run-Demo {
     param([string]$Exe, [string]$Label)
     if (-not (Test-Path $Exe)) {
@@ -81,9 +81,9 @@ function Run-Demo {
     return $output
 }
 
-# ═══════════════════════════════════════════════════════════════════════════
+# ===========================================================================
 # Run demos
-# ═══════════════════════════════════════════════════════════════════════════
+# ===========================================================================
 $blurOutput = $null; $psfOutput = $null; $toneOutput = $null
 $deblurOutput = $null; $textureOutput = $null; $normalsOutput = $null
 
@@ -106,9 +106,9 @@ if ($runNormals) {
     $normalsOutput = Run-Demo $NormalsExe "Normal Map + Albedo Recovery (3D ImageParam JVP + Adam, RGB)"
 }
 
-# ═══════════════════════════════════════════════════════════════════════════
+# ===========================================================================
 # Parse results
-# ═══════════════════════════════════════════════════════════════════════════
+# ===========================================================================
 
 # Helper to find last iteration number before "Converged" or end
 function Find-LastIter($output) {
@@ -121,7 +121,7 @@ function Find-LastIter($output) {
     return $null
 }
 
-# ── Tone curve ────────────────────────────────────────────────────────────
+# -- Tone curve ------------------------------------------------------------
 $toneGammaTrue = $null; $toneGammaEst = $null; $toneGammaRelErr = $null
 $toneGainTrue  = $null; $toneGainEst  = $null; $toneGainRelErr  = $null
 $toneIter = $null
@@ -138,7 +138,7 @@ if ($toneOutput) {
     if (-not $toneIter) { $toneIter = Find-LastIter $toneOutput }
 }
 
-# ── Blur radius ───────────────────────────────────────────────────────────
+# -- Blur radius -----------------------------------------------------------
 $blurSigmaTrue = $null; $blurSigmaEst = $null; $blurRelErr = $null; $blurIter = $null
 if ($blurOutput) {
     foreach ($line in $blurOutput) {
@@ -149,7 +149,7 @@ if ($blurOutput) {
     }
 }
 
-# ── PSF ───────────────────────────────────────────────────────────────────
+# -- PSF -------------------------------------------------------------------
 $psfRMSE = $null; $psfIter = $null
 if ($psfOutput) {
     foreach ($line in $psfOutput) {
@@ -158,7 +158,7 @@ if ($psfOutput) {
     $psfIter = Find-LastIter $psfOutput
 }
 
-# ── Deblur CG ────────────────────────────────────────────────────────────
+# -- Deblur CG ------------------------------------------------------------
 $deblurInputPSNR = $null; $deblurRecovPSNR = $null; $deblurGain = $null
 $deblurIter = $null
 if ($deblurOutput) {
@@ -171,7 +171,7 @@ if ($deblurOutput) {
     if (-not $deblurIter) { $deblurIter = Find-LastIter $deblurOutput }
 }
 
-# ── Texture optimization ─────────────────────────────────────────────────
+# -- Texture optimization -------------------------------------------------
 $texturePSNR = $null; $textureRenderPSNR = $null; $textureIter = $null
 if ($textureOutput) {
     foreach ($line in $textureOutput) {
@@ -182,7 +182,7 @@ if ($textureOutput) {
     if (-not $textureIter) { $textureIter = Find-LastIter $textureOutput }
 }
 
-# ── Normals + Albedo ─────────────────────────────────────────────────────
+# -- Normals + Albedo -----------------------------------------------------
 $normalsNormalPSNR = $null; $normalsAlbedoPSNR = $null; $normalsRenderPSNR = $null
 if ($normalsOutput) {
     foreach ($line in $normalsOutput) {
@@ -192,9 +192,9 @@ if ($normalsOutput) {
     }
 }
 
-# ═══════════════════════════════════════════════════════════════════════════
+# ===========================================================================
 # Report
-# ═══════════════════════════════════════════════════════════════════════════
+# ===========================================================================
 
 function Color-Error([float]$val, [float]$good, [float]$ok) {
     if ($val -lt $good) { return "Green" }
@@ -218,7 +218,7 @@ Write-Host "$('=' * 72)" -ForegroundColor White
 Write-Host "  HALIDE FORWARD-MODE AD (JVP) -- DEMO REPORT" -ForegroundColor White
 Write-Host "$('=' * 72)" -ForegroundColor White
 
-# ── Tone curve section ────────────────────────────────────────────────────
+# -- Tone curve section ----------------------------------------------------
 if ($toneOutput) {
     Write-Host ""
     Write-Host "  TONE CURVE RECOVERY  (per-pixel sensitivity maps)" -ForegroundColor Cyan
@@ -247,7 +247,7 @@ if ($toneOutput) {
     )
 }
 
-# ── Blur radius section ──────────────────────────────────────────────────
+# -- Blur radius section --------------------------------------------------
 if ($blurOutput) {
     Write-Host ""
     Write-Host "  GAUSSIAN BLUR RADIUS RECOVERY" -ForegroundColor Cyan
@@ -272,7 +272,7 @@ if ($blurOutput) {
     )
 }
 
-# ── PSF section ──────────────────────────────────────────────────────────
+# -- PSF section ----------------------------------------------------------
 if ($psfOutput) {
     Write-Host ""
     Write-Host "  7x7 PSF RECOVERY" -ForegroundColor Cyan
@@ -309,7 +309,7 @@ if ($psfOutput) {
     )
 }
 
-# ── Deblur CG section ───────────────────────────────────────────────────
+# -- Deblur CG section ---------------------------------------------------
 if ($deblurOutput) {
     Write-Host ""
     Write-Host "  IMAGE DEBLURRING  (ImageParam JVP + CG)" -ForegroundColor Cyan
@@ -337,7 +337,7 @@ if ($deblurOutput) {
     )
 }
 
-# ── Texture optimization section ─────────────────────────────────────────
+# -- Texture optimization section -----------------------------------------
 if ($textureOutput) {
     Write-Host ""
     Write-Host "  TEXTURE RECOVERY  (ImageParam JVP + CG, asymmetric)" -ForegroundColor Cyan
@@ -364,7 +364,7 @@ if ($textureOutput) {
     )
 }
 
-# ── Normals + Albedo section ────────────────────────────────────────────
+# -- Normals + Albedo section --------------------------------------------
 if ($normalsOutput) {
     Write-Host ""
     Write-Host "  NORMAL MAP + ALBEDO RECOVERY  (3D ImageParam JVP + Adam, RGB)" -ForegroundColor Cyan
@@ -401,7 +401,7 @@ if ($normalsOutput) {
 Write-Host ""
 Write-Host "$('=' * 72)" -ForegroundColor White
 
-# ── Open images if requested ──────────────────────────────────────────────
+# -- Open images if requested ----------------------------------------------
 if ($Open) {
     Write-Host ""
     Write-Host "Opening output images..." -ForegroundColor DarkYellow

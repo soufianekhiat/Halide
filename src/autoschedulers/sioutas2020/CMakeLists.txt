@@ -2,7 +2,7 @@
 # Sioutas2020 GPU Autoscheduler
 #
 # Heuristic-based GPU autoscheduler based on:
-#   "Scheduling Halide Pipelines on GPUs" — Sioutas et al., TACO 2020.
+#   "Scheduling Halide Pipelines on GPUs" - Sioutas et al., TACO 2020.
 #   https://github.com/TUE-EE-ES/HalideAutoGPU
 #
 # The scheduler inlines trivial and element-wise functions then applies

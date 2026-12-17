@@ -15,8 +15,8 @@
  *  d(output)/d(param) for every pixel simultaneously.
  *
  *  For differential rendering with N scene parameters and W*H pixel output:
- *  - Forward-mode: N passes, each O(W*H)  → best when N << W*H
- *  - Reverse-mode: 1 pass, each O(N*W*H)  → best when scalar loss is available
+ *  - Forward-mode: N passes, each O(W*H)  -> best when N << W*H
+ *  - Reverse-mode: 1 pass, each O(N*W*H)  -> best when scalar loss is available
  *
  *  ## Memory model
  *
@@ -128,7 +128,7 @@ Expr diff_expr(const Expr &e, ForwardDiffContext &ctx,
 Expr diff_call(const Call *op, ForwardDiffContext &ctx,
                map<string, map<int, Func>> &partial_cache) {
 
-    // ── Math externals (sin, exp, sqrt, ...) ─────────────────────────────────
+    // -- Math externals (sin, exp, sqrt, ...) ---------------------------------
     //
     // These are Call::PureExtern nodes.  Halide names them with a type suffix
     // (_f16/_f32/_f64), so we use is_float_extern_fwd() for matching.
@@ -207,7 +207,7 @@ Expr diff_call(const Call *op, ForwardDiffContext &ctx,
             Expr db_ = diff_expr(b, ctx, partial_cache);
             return pow(a, b) * (b * da_ / a + db_ * log(a));
         } else if (is_float_extern_fwd(op->name, "fast_inverse")) {
-            // fast_inverse(a) ≈ 1/a (hardware reciprocal).
+            // fast_inverse(a) ~= 1/a (hardware reciprocal).
             // d/dp (1/a) = -da/a^2 = -da * (1/a)^2.
             // Reuse fast_inverse(a) so the tangent uses the same approximation
             // as the primal (consistent with treating fast_inverse as the exact
@@ -215,7 +215,7 @@ Expr diff_call(const Call *op, ForwardDiffContext &ctx,
             Expr inv = fast_inverse(a);
             return -da() * inv * inv;
         } else if (is_float_extern_fwd(op->name, "fast_inverse_sqrt")) {
-            // fast_inverse_sqrt(a) ≈ 1/sqrt(a).
+            // fast_inverse_sqrt(a) ~= 1/sqrt(a).
             // d/dp (a^{-1/2}) = -1/2 * da * a^{-3/2} = -1/2 * da * (1/sqrt(a))^3.
             Expr inv_sqrt = fast_inverse_sqrt(a);
             return make_const(op->type, -0.5) * da() * inv_sqrt * inv_sqrt * inv_sqrt;
@@ -230,7 +230,7 @@ Expr diff_call(const Call *op, ForwardDiffContext &ctx,
         }
     }
 
-    // ── Intrinsics ───────────────────────────────────────────────────────────
+    // -- Intrinsics -----------------------------------------------------------
     //
     // Intrinsics are Call::Intrinsic nodes that the Halide compiler inserts.
     // Most have straightforward chain-rule derivatives; a few (bitwise, undef)
@@ -281,12 +281,12 @@ Expr diff_call(const Call *op, ForwardDiffContext &ctx,
         }
     }
 
-    // ── Call to another Halide Func ──────────────────────────────────────────
+    // -- Call to another Halide Func ------------------------------------------
     //
     // For a call g(e1, e2) the chain rule gives:
     //
     //   d/dp g(e1, e2) = tangent_g(e1, e2)            (base: tangent propagated from g)
-    //                  + Σ_i ∂g/∂z_i(e1, e2) * d(e_i)/dp   (when args depend on p)
+    //                  + sum_i dg/dz_i(e1, e2) * d(e_i)/dp   (when args depend on p)
     //
     // The second term is non-zero only when a call argument directly uses the
     // differentiated parameter -- unusual in practice, since Halide Func indices
@@ -340,13 +340,13 @@ Expr diff_call(const Call *op, ForwardDiffContext &ctx,
             return base_tangent;
         }
 
-        // ── Chain rule for param-dependent call arguments ────────────────────
+        // -- Chain rule for param-dependent call arguments --------------------
         //
         // d/dp g(e1, e2) = tangent_g(e1, e2)
-        //                + ∂g/∂z1(e1, e2) * d(e1)/dp
-        //                + ∂g/∂z2(e1, e2) * d(e2)/dp
+        //                + dg/dz1(e1, e2) * d(e1)/dp
+        //                + dg/dz2(e1, e2) * d(e2)/dp
         //
-        // ∂g/∂z_i is computed by re-running diff_expr on g's pure body in
+        // dg/dz_i is computed by re-running diff_expr on g's pure body in
         // "spatial partial derivative mode" (partial_var = z_i.name()).
         //
         // V1 limitation: only pure-definition Funcs are supported here.
@@ -373,7 +373,7 @@ Expr diff_call(const Call *op, ForwardDiffContext &ctx,
                 continue;
             }
 
-            // Lazily compute ∂g/∂z_i and cache it.
+            // Lazily compute dg/dz_i and cache it.
             // partial_cache[func_name][arg_index] stores the partial Func so
             // we don't recompute it if g is called multiple times in the pipeline.
             auto &g_partials = partial_cache[op->name];
@@ -417,7 +417,7 @@ Expr diff_call(const Call *op, ForwardDiffContext &ctx,
         return result;
     }
 
-    // ── Buffer / ImageParam load ─────────────────────────────────────────────
+    // -- Buffer / ImageParam load ---------------------------------------------
     //
     // Both concrete Buffer<> and ImageParam appear as Call::Image nodes in the
     // Halide IR.  op->name is the buffer/param name.
@@ -574,7 +574,7 @@ Expr diff_expr(const Expr &e, ForwardDiffContext &ctx,
     if (const Mul *op = e.as<Mul>()) {
         // Product rule: d(a*b)/dp = a'*b + a*b'.
         // Ordering: primal * tangent puts the primal first, giving Halide's
-        // simplifier a better chance to fold zero terms (e.g., const*zero → 0).
+        // simplifier a better chance to fold zero terms (e.g., const*zero -> 0).
         Expr da = diff_expr(op->a, ctx, partial_cache);
         Expr db = diff_expr(op->b, ctx, partial_cache);
         return op->a * db + op->b * da;
@@ -776,7 +776,7 @@ Func propagate_tangents_impl(const Func &output, ForwardDiffContext ctx) {
 
 }  // anonymous namespace
 
-// ── Public API ───────────────────────────────────────────────────────────────
+// -- Public API ---------------------------------------------------------------
 
 // Single scalar Param: seed tangent = 1.  The returned Func has the same
 // dimensionality and Tuple width as output and represents d(output)/d(param).

@@ -1794,10 +1794,10 @@ Partitioner::analyze_group(const Group &g, bool show_analysis) {
             if (!initial_footprint.defined()) initial_footprint = footprint;
 
             float load_slope = cost_factor_merge / (64.0f * 1024.0f);
-            // Term 1: initialization cost — bringing data from DRAM to L2
+            // Term 1: initialization cost - bringing data from DRAM to L2
             // Uses initial_footprint (full pipeline extent) as the cost factor
             Expr init_cost_f = min(1 + initial_footprint * load_slope, cost_factor_merge);
-            // Term 2: per-load cost — using per-tile footprint as cost factor
+            // Term 2: per-load cost - using per-tile footprint as cost factor
             Expr load_cost_f = min(1 + footprint * load_slope, cost_factor_merge);
             // Combined: initialization + per-load, amortized by col_tile
             // (matches reference lines 3014-3022: stage_factor / min(col_tile, max_tile))
@@ -1823,7 +1823,7 @@ Partitioner::analyze_group(const Group &g, bool show_analysis) {
         active_blocks = occ_result.active_blocks;
     }
 
-    // GPU parallelism = total threads (blocks × threads_per_block)
+    // GPU parallelism = total threads (blocks x threads_per_block)
     Expr parallelism = simplify(estimate_tiles * threads_per_block_int);
 
     GroupAnalysis g_analysis(
@@ -2322,7 +2322,7 @@ map<FStage, map<FStage, DimBounds>> Partitioner::group_loop_bounds() {
 
 /** Apply a GPU schedule to a single Partitioner group.
  *
- * Group output: split tiled dims → gpu_threads (inner) + gpu_blocks (outer) + compute_root.
+ * Group output: split tiled dims -> gpu_threads (inner) + gpu_blocks (outer) + compute_root.
  * Non-output members: compute_at(output, tile_inner_var).
  *
  * When tile_sizes is empty (or all 1), falls back to gpu_single_thread().
@@ -2387,7 +2387,7 @@ static void apply_group_gpu_schedule(
         for (auto &v : outer_vars) ordering.emplace_back(v);
         f_out.reorder(ordering);
 
-        // Apply gpu() for each tiled dimension (maps outer→block, inner→thread)
+        // Apply gpu() for each tiled dimension (maps outer->block, inner->thread)
         for (int i = 0; i < (int)tiled.size() && i < 3; i++) {
             f_out.gpu(outer_vars[i], inner_vars[i]);
         }

@@ -19,7 +19,7 @@ static bool check(const char *label, int got, int expected, int a, int b = -1, i
 }
 
 // ---- 1-D inclusive prefix sum -----------------------------------------------
-// input(x) = x + 1  →  {1, 2, 3, 4, 5, 6, 7, 8}
+// input(x) = x + 1  ->  {1, 2, 3, 4, 5, 6, 7, 8}
 // expected  =           {1, 3, 6,10,15,21,28,36}
 static bool test_1d_sum() {
     const int N = 8;
@@ -43,7 +43,7 @@ static bool test_1d_sum() {
 }
 
 // ---- 1-D inclusive prefix product -------------------------------------------
-// input(x) = x + 1  →  {1, 2, 3, 4, 5}
+// input(x) = x + 1  ->  {1, 2, 3, 4, 5}
 // expected  =           {1, 2, 6,24,120}
 static bool test_1d_product() {
     const int N = 5;
@@ -87,10 +87,10 @@ static bool test_1d_log2n_1() {
 
 // ---- 2-D row-wise prefix sum (scan_dim = 0) ---------------------------------
 // image(x, y) = y * 4 + x + 1
-//   row 0: [1, 2, 3, 4]   → [1, 3,  6, 10]
-//   row 1: [5, 6, 7, 8]   → [5,11, 18, 26]
-//   row 2: [9,10,11,12]   → [9,19, 30, 42]
-//   row 3: [13,14,15,16]  → [13,27,42, 58]
+//   row 0: [1, 2, 3, 4]   -> [1, 3,  6, 10]
+//   row 1: [5, 6, 7, 8]   -> [5,11, 18, 26]
+//   row 2: [9,10,11,12]   -> [9,19, 30, 42]
+//   row 3: [13,14,15,16]  -> [13,27,42, 58]
 static bool test_2d_row_scan() {
     const int W = 4, H = 4;
     const int LOG2_W = 2;  // 2^2 = 4
@@ -118,8 +118,8 @@ static bool test_2d_row_scan() {
 
 // ---- 2-D column-wise prefix sum (scan_dim = 1) ------------------------------
 // image(x, y) = y * 4 + x + 1 (same as above)
-// For column x=0: values {1,5,9,13}  → { 1, 6,15,28}
-// For column x=1: values {2,6,10,14} → { 2, 8,18,32}
+// For column x=0: values {1,5,9,13}  -> { 1, 6,15,28}
+// For column x=1: values {2,6,10,14} -> { 2, 8,18,32}
 static bool test_2d_col_scan() {
     const int W = 4, H = 4;
     const int LOG2_H = 2;  // 2^2 = 4

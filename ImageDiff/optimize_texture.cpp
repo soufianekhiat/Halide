@@ -5,14 +5,14 @@
  * with forward-mode AD (JVP) for the forward operator and host-side blur for
  * the adjoint.
  *
- * ── Forward model ────────────────────────────────────────────────────────────
+ * -- Forward model ------------------------------------------------------------
  *   rendered(x,y) = shading(x,y) * blur(texture)(x,y)
  *
  *   The texture is the unknown image to recover.  The shading is a known
  *   procedural pattern (smooth hemisphere falloff).  The blur is a known
  *   Gaussian (sigma = 1.5).
  *
- * ── Showcase: asymmetric operator with JVP + host-side adjoint ──────────────
+ * -- Showcase: asymmetric operator with JVP + host-side adjoint --------------
  *   J * v   = shading * blur(v)     -- one JVP call (forward-mode AD)
  *   J^T * w = blur(shading * w)     -- host-side separable blur
  *
@@ -21,12 +21,12 @@
  *   computes J * v; the adjoint J^T * w is computed analytically host-side
  *   using the known blur kernel.
  *
- * ── CG on normal equations ───────────────────────────────────────────────────
+ * -- CG on normal equations ---------------------------------------------------
  *   (J^T J + lambda I) x = J^T * target
  *   A * v = J^T(J v) + lambda v = blur(shading * (shading * blur(v))) + lambda v
  *   Each iteration: 1 JVP call (J*v) + 1 host-side blur (J^T*w)
  *
- * ── Performance ──────────────────────────────────────────────────────────────
+ * -- Performance --------------------------------------------------------------
  *   ~30-40 CG iterations.  Each: one JVP realization (~100ms) plus one
  *   host-side separable blur (~200ms for 1920x1080).  Total ~10-15s.
  */
@@ -48,7 +48,7 @@ using namespace Halide;
 
 static const float PI_F = 3.14159265358979f;
 
-// ── Image I/O ────────────────────────────────────────────────────────────────
+// -- Image I/O ----------------------------------------------------------------
 
 Buffer<float> load_grayscale(const char *path) {
     int w, h, c;
@@ -76,7 +76,7 @@ void save_grayscale(const Buffer<float> &buf, const char *path) {
     printf("Saved   '%s'\n", path);
 }
 
-// ── Reference blur (plain C++) ───────────────────────────────────────────────
+// -- Reference blur (plain C++) -----------------------------------------------
 
 Buffer<float> reference_blur(const Buffer<float> &src, float sigma) {
     int W = src.width(), H = src.height();
@@ -106,7 +106,7 @@ Buffer<float> reference_blur(const Buffer<float> &src, float sigma) {
     return out;
 }
 
-// ── PSNR ─────────────────────────────────────────────────────────────────────
+// -- PSNR ---------------------------------------------------------------------
 
 double compute_psnr(const Buffer<float> &a, const Buffer<float> &b) {
     int W = a.width(), H = a.height();
@@ -121,7 +121,7 @@ double compute_psnr(const Buffer<float> &a, const Buffer<float> &b) {
     return 10.0 * std::log10(1.0 / mse);
 }
 
-// ── Main ─────────────────────────────────────────────────────────────────────
+// -- Main ---------------------------------------------------------------------
 
 int main(int argc, char **argv) {
     const char *input_path = argc > 1 ? argv[1] : "data/reference_input.jpg";
@@ -131,7 +131,7 @@ int main(int argc, char **argv) {
     const int H = texture_true.height();
     printf("Image size: %d x %d\n\n", W, H);
 
-    // ── Generate procedural shading ──────────────────────────────────────
+    // -- Generate procedural shading --------------------------------------
     // Smooth hemisphere falloff: bright center, darker edges.
     // The 0.15 floor prevents near-zero shading (which would make texture
     // recovery ill-conditioned in those regions).
@@ -150,7 +150,7 @@ int main(int argc, char **argv) {
     save_grayscale(shading_buf, "data/texture_shading.jpg");
     printf("Shading: hemisphere falloff, floor=0.15\n");
 
-    // ── Compute target rendering: shading * blur(texture_true) ───────────
+    // -- Compute target rendering: shading * blur(texture_true) -----------
     const float sigma = 1.5f;
     printf("Blur sigma: %.1f\n", sigma);
 
@@ -162,7 +162,7 @@ int main(int argc, char **argv) {
     save_grayscale(target, "data/texture_target.jpg");
     printf("\n");
 
-    // ── Build Halide pipeline: rendered = shading * blur(texture) ────────
+    // -- Build Halide pipeline: rendered = shading * blur(texture) --------
     // The pipeline's Jacobian w.r.t. texture is:
     //   J * v = shading * blur(v)
     // which propagate_tangents computes automatically by differentiating
@@ -192,7 +192,7 @@ int main(int argc, char **argv) {
     blur_y(x, y) += norm_kernel(ry) * blur_x(x, clamp(y + ry, 0, H - 1));
 
     // rendered(x,y) = shading(x,y) * blur(texture)(x,y)
-    // shading_buf is a concrete Buffer — its tangent w.r.t. texture is 0,
+    // shading_buf is a concrete Buffer - its tangent w.r.t. texture is 0,
     // so the JVP correctly differentiates only through the blur(texture) term.
     Func rendered("rendered");
     rendered(x, y) = shading_buf(x, y) * blur_y(x, y);
@@ -201,7 +201,7 @@ int main(int argc, char **argv) {
     blur_x.compute_root();
     blur_y.compute_root();
 
-    // ── JVP: J * v = shading * blur(v) ──────────────────────────────────
+    // -- JVP: J * v = shading * blur(v) ----------------------------------
     Buffer<float> tangent_buf(W, H);
     Func tangent_v("tv");
     tangent_v(x, y) = tangent_buf(x, y);
@@ -210,7 +210,7 @@ int main(int argc, char **argv) {
     Func jvp = propagate_tangents(rendered, {{texture_ip.name(), tangent_v}});
     jvp.compute_root();
 
-    // ── JIT compile ──────────────────────────────────────────────────────
+    // -- JIT compile ------------------------------------------------------
     printf("Compiling JIT...");
     fflush(stdout);
     for (int yy = 0; yy < H; yy++)
@@ -222,7 +222,7 @@ int main(int argc, char **argv) {
     printf(" done (%.1f s)\n\n",
            std::chrono::duration<double>(t_jit1 - t_jit0).count());
 
-    // ── CG: (J^T J + lambda I) x = J^T * target ─────────────────────────
+    // -- CG: (J^T J + lambda I) x = J^T * target -------------------------
     // Each CG iteration:
     //   1. q = J * p = shading * blur(p)        [one JVP realization]
     //   2. Jtq = J^T * q = blur(shading * q)    [host-side blur]
@@ -319,7 +319,7 @@ int main(int argc, char **argv) {
     printf("\nCG wall time: %.1f s\n",
            std::chrono::duration<double>(t_cg1 - t_cg0).count());
 
-    // ── Results ──────────────────────────────────────────────────────────
+    // -- Results ----------------------------------------------------------
     double tex_psnr = compute_psnr(texture_true, x_buf);
     printf("\nRecovered texture PSNR: %.2f dB\n", tex_psnr);
 

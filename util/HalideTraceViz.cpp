@@ -1250,7 +1250,7 @@ private:
 
 // Open the trace input stream from the given path.
 // On Windows, paths of the form \\.\pipe\<name> create a named pipe server
-// and block until the Halide pipeline connects — enabling live streaming
+// and block until the Halide pipeline connects - enabling live streaming
 // without any intermediate file.  On all other paths (and on non-Windows),
 // the file is simply opened for reading.
 FILE *open_input_stream(const std::string &path) {

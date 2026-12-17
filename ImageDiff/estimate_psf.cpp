@@ -1,16 +1,16 @@
 /**
  * estimate_psf.cpp
  *
- * Recovers a 7×7 Point Spread Function (PSF) from a 1920×1080 reference
+ * Recovers a 7x7 Point Spread Function (PSF) from a 1920x1080 reference
  * image using forward-mode automatic differentiation (JVP) + gradient descent.
  *
- * ── Forward model ────────────────────────────────────────────────────────────
+ * -- Forward model ------------------------------------------------------------
  *   conv(I, PSF)(x,y) = sum_{di,dj=-3..3} PSF[dj+3][di+3] * I(x+di, y+dj)
  *
  *   Each of the 49 PSF coefficients is a separate Param<float>, so we can
  *   differentiate w.r.t. each one independently.
  *
- * ── Gradient computation ──────────────────────────────────────────────────────
+ * -- Gradient computation ------------------------------------------------------
  *   L(PSF) = (1/N) * ||conv(I, PSF) - R||^2
  *
  *   For each coefficient PSF[j][i]:
@@ -18,21 +18,21 @@
  *
  *   d_conv/d_PSF[j][i](x,y) is computed by propagate_tangents(output, psf[j][i]).
  *
- * ── Key insight: JVP of a convolution w.r.t. one kernel coefficient ──────────
+ * -- Key insight: JVP of a convolution w.r.t. one kernel coefficient ----------
  *   Since conv(x,y) = sum_{di,dj} PSF[dj][di] * I(x+di, y+dj), differentiating
- *   w.r.t. PSF[j0][i0] gives simply I(x+(i0-3), y+(j0-3)) — a shifted image copy.
+ *   w.r.t. PSF[j0][i0] gives simply I(x+(i0-3), y+(j0-3)) - a shifted image copy.
  *
  *   Halide derives this automatically; we verify it holds by comparing against
  *   the analytical formula.
  *
  *   Cost: 49 JVP passes per gradient step, each O(PSF_SIZE^2 * W * H).
  *   (The RDom summation is over 49 terms; only one is non-zero in each pass.)
- *   For 720×1080: ~49 * 49 * 777K ≈ 1.87B operations per step.
- *   Measured: ~250 ms/step (6 s JIT compile + ~1058 steps ≈ 270 s total).
+ *   For 720x1080: ~49 * 49 * 777K ~= 1.87B operations per step.
+ *   Measured: ~250 ms/step (6 s JIT compile + ~1058 steps ~= 270 s total).
  *
- * ── PSF constraints ───────────────────────────────────────────────────────────
- *   • Non-negativity (PSF must be a valid point spread function)
- *   • Sum-to-one (energy preservation)
+ * -- PSF constraints -----------------------------------------------------------
+ *   - Non-negativity (PSF must be a valid point spread function)
+ *   - Sum-to-one (energy preservation)
  *
  *   Enforced by the Exponentiated Gradient (EG) update:
  *     psf[j][i] *= exp(-lr * grad[j][i])   then renormalize to sum=1
@@ -46,7 +46,7 @@
  *   clamp-then-normalize is fatal: off-center entries start at 0 and are
  *   clamped back to 0 after each step, so they can never grow.
  *
- * ── Parameterization note ─────────────────────────────────────────────────────
+ * -- Parameterization note -----------------------------------------------------
  *   The PSF is stored as a Halide Func built from 49 Param<float> via nested
  *   select expressions: psf_func(x,y) = select(x==i0&&y==j0, psf[j0][i0], ...).
  *   Halide's JIT compiles each JVP pass into a branch-free shift + accumulate,
@@ -72,7 +72,7 @@ using namespace Halide;
 static const int PSF = 7;
 static const int HALF = PSF / 2;  // 3
 
-// ── Image I/O ────────────────────────────────────────────────────────────────
+// -- Image I/O ----------------------------------------------------------------
 
 Buffer<float> load_grayscale(const char *path) {
     int w, h, c;
@@ -97,7 +97,7 @@ void save_grayscale(const Buffer<float> &buf, const char *path) {
     printf("Saved   '%s'\n", path);
 }
 
-// Apply a 7×7 PSF to src (plain C++, for ground truth only).
+// Apply a 7x7 PSF to src (plain C++, for ground truth only).
 Buffer<float> apply_psf(const Buffer<float> &src, const float psf[PSF][PSF]) {
     int W = src.width(), H = src.height();
     Buffer<float> out(W, H);
@@ -138,8 +138,8 @@ void eg_update(float psf[PSF][PSF], const float grad[PSF][PSF], float lr) {
             psf[j][i] /= total;
 }
 
-// ── PSF visualization ────────────────────────────────────────────────────────
-// Save a 7×7 PSF as an upscaled JPEG for visual inspection.
+// -- PSF visualization --------------------------------------------------------
+// Save a 7x7 PSF as an upscaled JPEG for visual inspection.
 // Pixel brightness = coefficient value / max, so the peak is white.
 
 void save_psf_image(const float psf[PSF][PSF], const char *path) {
@@ -159,7 +159,7 @@ void save_psf_image(const float psf[PSF][PSF], const char *path) {
     printf("Saved   '%s'  (%dx%d)\n", path, sz, sz);
 }
 
-// ── Halide PSF convolution pipeline ──────────────────────────────────────────
+// -- Halide PSF convolution pipeline ------------------------------------------
 
 struct PSFPipeline {
     // Each of the 49 PSF coefficients is a separate Param.
@@ -206,19 +206,19 @@ struct PSFPipeline {
     }
 };
 
-// ── Main ─────────────────────────────────────────────────────────────────────
+// -- Main ---------------------------------------------------------------------
 
 int main(int argc, char **argv) {
     const char *input_path = argc > 1 ? argv[1] : "data/reference_input.jpg";
 
-    // ── Load image ────────────────────────────────────────────────────────
+    // -- Load image --------------------------------------------------------
     Buffer<float> input_buf = load_grayscale(input_path);
     const int W = input_buf.width();
     const int H = input_buf.height();
     const int N = W * H;
     printf("Image size: %d x %d = %d pixels\n\n", W, H, N);
 
-    // ── Define ground truth PSF ───────────────────────────────────────────
+    // -- Define ground truth PSF -------------------------------------------
     // A Gaussian core (sigma=1.2) combined with a diagonal motion streak.
     // The PSF is asymmetric on purpose to make recovery non-trivial.
     float psf_true[PSF][PSF] = {};
@@ -247,14 +247,14 @@ int main(int argc, char **argv) {
     save_grayscale(ref_buf, "data/psf_reference.jpg");
     printf("\n");
 
-    // ── Build Halide pipeline ─────────────────────────────────────────────
+    // -- Build Halide pipeline ---------------------------------------------
     PSFPipeline pipe(W, H);
     pipe.input.set(input_buf);
 
     // Pre-build all 49 JVP pipelines.
     // d_output[j][i] computes d(conv)/d(PSF[j][i]) for every pixel.
     // For a linear convolution, the JVP w.r.t. coeff[j][i] is simply
-    // input(x + (i - HALF), y + (j - HALF)) — Halide derives this automatically.
+    // input(x + (i - HALF), y + (j - HALF)) - Halide derives this automatically.
     printf("Building 49 JVP pipelines...");
     fflush(stdout);
     Func d_output[PSF][PSF];
@@ -265,7 +265,7 @@ int main(int argc, char **argv) {
         }
     printf(" done.\n\n");
 
-    // ── Warm up JIT ───────────────────────────────────────────────────────
+    // -- Warm up JIT -------------------------------------------------------
     // Initialize to UNIFORM distribution (not delta!).
     // Starting from delta+clamp keeps off-center entries at 0 forever;
     // uniform initialization lets EG grow or shrink each entry from 1/49.
@@ -286,7 +286,7 @@ int main(int argc, char **argv) {
     printf(" done (%.1f s)\n\n",
            std::chrono::duration<double>(t_jit1 - t_jit0).count());
 
-    // ── Verify JVP is correct for one coefficient ─────────────────────────
+    // -- Verify JVP is correct for one coefficient -------------------------
     // d_conv/d_coeff[j0][i0](x,y) should equal input(x+(i0-HALF), y+(j0-HALF)).
     {
         int j0 = 2, i0 = 4;
@@ -304,12 +304,12 @@ int main(int argc, char **argv) {
                j0, i0, max_err, max_err < 1e-5f ? "(PASS)" : "(FAIL)");
     }
 
-    // ── Gradient descent (Exponentiated Gradient on simplex) ─────────────
+    // -- Gradient descent (Exponentiated Gradient on simplex) -------------
     // EG update: psf[j][i] *= exp(-eg_lr * grad[j][i]), then renormalize.
     // Coefficients stay positive and sum to 1 throughout.
     // eg_lr=15 gives ~0.003 RMSE in ~800 iterations (~200 seconds).
     // Higher lr converges faster but identical final quality.
-    // EG convergence: O(KL(p*||p_0)/T) — slow because true PSF is sparse
+    // EG convergence: O(KL(p*||p_0)/T) - slow because true PSF is sparse
     // while uniform init has maximum KL divergence from any distribution.
     const float eg_lr    = 15.0f;
     const int   max_iter = 1500;
@@ -394,7 +394,7 @@ int main(int argc, char **argv) {
     Buffer<float> final_out = pipe.output.realize({W, H});
     save_grayscale(final_out, "data/psf_estimated_output.jpg");
 
-    // Save PSF kernel visualizations (upscaled 7×7 → 210×210)
+    // Save PSF kernel visualizations (upscaled 7x7 -> 210x210)
     save_psf_image(psf_true, "data/psf_true_vis.jpg");
     save_psf_image(psf_est,  "data/psf_est_vis.jpg");
 
