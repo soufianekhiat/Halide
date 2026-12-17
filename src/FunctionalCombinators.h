@@ -52,7 +52,7 @@ struct ParallelScanResult {
  * \p log2_n must be a compile-time constant int.  For an array of n
  * elements along the scan dimension use log2_n = ceil(log2(n)).
  *
- * Example — row-wise prefix sum of a 2-D HDRI for marginal CDF:
+ * Example - row-wise prefix sum of a 2-D HDRI for marginal CDF:
  * \code
  *   Func image = ...;  // image(x, y)
  *   auto ps = parallel_scan(
@@ -61,8 +61,8 @@ struct ParallelScanResult {
  *   ps.result.compute_root().parallel(Var("d1"));  // parallel over rows
  * \endcode
  *
- * Each generated stage is a pure function — no RDom, no update
- * definitions — so Halide's scheduler can parallelize, vectorize, and
+ * Each generated stage is a pure function - no RDom, no update
+ * definitions - so Halide's scheduler can parallelize, vectorize, and
  * tile each stage independently.  The non-scan dimensions are always
  * parallel; the scan dimension within each stage is also parallel
  * (each output element depends only on the *previous stage*, not on
