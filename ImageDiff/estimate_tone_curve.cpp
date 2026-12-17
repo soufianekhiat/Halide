@@ -4,27 +4,27 @@
  * Recovers a parametric tone curve (gamma + gain) from a reference image
  * using forward-mode AD (JVP) + gradient descent.
  *
- * ── Showcase: per-pixel sensitivity maps ─────────────────────────────────
+ * -- Showcase: per-pixel sensitivity maps ---------------------------------
  *   The JVP produces a full-resolution TANGENT IMAGE d(output)/d(param)
  *   for every pixel, in a single forward pass.  These tangent images are
  *   saved as "sensitivity maps" showing how each pixel responds to a
- *   parameter change — exactly what a photographer's slider preview does.
+ *   parameter change - exactly what a photographer's slider preview does.
  *
  *   d/d_gamma(x,y) = gain * pixel^gamma * log(pixel)
- *     "Gamma sensitivity" — peaks at mid-tones (pixel ≈ 1/e), zero at
+ *     "Gamma sensitivity" - peaks at mid-tones (pixel ~= 1/e), zero at
  *     pure black/white.  Shows which pixels change most when the tone
  *     curve shape is adjusted.
  *
  *   d/d_gain(x,y) = pixel^gamma
- *     "Gain sensitivity" — the gamma-corrected image itself.  Bright
+ *     "Gain sensitivity" - the gamma-corrected image itself.  Bright
  *     pixels are most affected by a brightness change.
  *
- * ── Forward model ────────────────────────────────────────────────────────
+ * -- Forward model --------------------------------------------------------
  *   output(x,y) = gain * pow(max(input(x,y), eps), gamma)
  *
- * ── Performance ──────────────────────────────────────────────────────────
- *   Pointwise operation → O(W*H) per JVP pass (no convolution).
- *   2 params → 2 JVP passes per gradient step → ~2 ms/iter for 720×1080.
+ * -- Performance ----------------------------------------------------------
+ *   Pointwise operation -> O(W*H) per JVP pass (no convolution).
+ *   2 params -> 2 JVP passes per gradient step -> ~2 ms/iter for 720x1080.
  *   Converges in ~30 iterations (<1 s total optimization, excluding JIT).
  */
 
@@ -43,7 +43,7 @@
 
 using namespace Halide;
 
-// ── Image I/O ────────────────────────────────────────────────────────────────
+// -- Image I/O ----------------------------------------------------------------
 
 Buffer<float> load_grayscale(const char *path) {
     int w, h, c;
@@ -90,7 +90,7 @@ void save_tangent_image(const Buffer<float> &buf, const char *path) {
            -maxabs, maxabs);
 }
 
-// ── Halide parametric tone curve ─────────────────────────────────────────────
+// -- Halide parametric tone curve ---------------------------------------------
 
 struct ToneCurvePipeline {
     Param<float> gamma, gain;
@@ -106,19 +106,19 @@ struct ToneCurvePipeline {
     }
 };
 
-// ── Main ─────────────────────────────────────────────────────────────────────
+// -- Main ---------------------------------------------------------------------
 
 int main(int argc, char **argv) {
     const char *input_path = argc > 1 ? argv[1] : "data/reference_input.jpg";
 
-    // ── Load image ────────────────────────────────────────────────────────
+    // -- Load image --------------------------------------------------------
     Buffer<float> input_buf = load_grayscale(input_path);
     const int W = input_buf.width();
     const int H = input_buf.height();
     const int N = W * H;
     printf("Image size: %d x %d = %d pixels\n\n", W, H, N);
 
-    // ── Ground truth ──────────────────────────────────────────────────────
+    // -- Ground truth ------------------------------------------------------
     // Simulate a "cinematic lift" look: gamma < 1 brightens shadows,
     // gain < 1 pulls back overall brightness to avoid clipping.
     const float gamma_true = 0.6f;
@@ -135,7 +135,7 @@ int main(int argc, char **argv) {
     save_grayscale(ref_buf, "data/tone_reference.jpg");
     printf("\n");
 
-    // ── Build Halide pipeline ─────────────────────────────────────────────
+    // -- Build Halide pipeline ---------------------------------------------
     ToneCurvePipeline pipe;
     pipe.input.set(input_buf);
 
@@ -146,7 +146,7 @@ int main(int argc, char **argv) {
     d_gamma.compute_root();
     d_gain.compute_root();
 
-    // ── JIT compile ───────────────────────────────────────────────────────
+    // -- JIT compile -------------------------------------------------------
     printf("Compiling JIT (primal + 2 JVP tangents)...");
     fflush(stdout);
     pipe.gamma.set(1.0f);
@@ -159,7 +159,7 @@ int main(int argc, char **argv) {
     printf(" done (%.1f s)\n\n",
            std::chrono::duration<double>(t_jit1 - t_jit0).count());
 
-    // ── Save tangent images at the initial estimate ───────────────────────
+    // -- Save tangent images at the initial estimate -----------------------
     // These are the "sensitivity maps": each pixel shows how much the
     // output would change if gamma (or gain) were nudged by a tiny amount.
     printf("=== Sensitivity maps at initial estimate (gamma=1, gain=1) ===\n");
@@ -171,7 +171,7 @@ int main(int argc, char **argv) {
     }
     printf("\n");
 
-    // ── Gradient descent (Adam) ───────────────────────────────────────────
+    // -- Gradient descent (Adam) -------------------------------------------
     float gamma_est = 1.0f;   // start at identity (no correction)
     float gain_est  = 1.0f;
 
@@ -239,7 +239,7 @@ int main(int argc, char **argv) {
         }
     }
 
-    // ── Results ───────────────────────────────────────────────────────────
+    // -- Results -----------------------------------------------------------
     printf("\n");
     printf("gamma_true      = %.4f    gain_true      = %.4f\n",
            gamma_true, gain_true);
@@ -251,12 +251,12 @@ int main(int argc, char **argv) {
            100.0f * std::abs(gamma_est - gamma_true) / gamma_true,
            100.0f * std::abs(gain_est  - gain_true)  / gain_true);
 
-    // ── Save final outputs and tangent images ─────────────────────────────
+    // -- Save final outputs and tangent images -----------------------------
     pipe.gamma.set(gamma_est);
     pipe.gain.set(gain_est);
     save_grayscale(pipe.output.realize({W, H}), "data/tone_estimated.jpg");
 
-    // Tangent images at the recovered estimate — compare with initial
+    // Tangent images at the recovered estimate - compare with initial
     printf("\n=== Sensitivity maps at recovered estimate "
            "(gamma=%.2f, gain=%.2f) ===\n", gamma_est, gain_est);
     {

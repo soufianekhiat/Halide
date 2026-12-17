@@ -4,9 +4,9 @@
  * Non-blind image deblurring via Conjugate Gradient, using forward-mode AD
  * (JVP) to apply the blur operator.
  *
- * ── Showcase: ImageParam JVP ────────────────────────────────────────────────
+ * -- Showcase: ImageParam JVP ------------------------------------------------
  *   propagate_tangents(output, {{input.name(), tangent_v}}) differentiates
- *   the blur pipeline w.r.t. the INPUT IMAGE — producing J * v = blur(v)
+ *   the blur pipeline w.r.t. the INPUT IMAGE - producing J * v = blur(v)
  *   for any direction v in a single forward pass.
  *
  *   This is the Buffer/ImageParam overload of forward-mode AD.  Unlike the
@@ -14,19 +14,19 @@
  *   which differentiate w.r.t. a scalar Param<float>, this demo differentiates
  *   w.r.t. an entire image (ImageParam of size W x H).
  *
- * ── Key insight: symmetric blur → J = J^T ──────────────────────────────────
+ * -- Key insight: symmetric blur -> J = J^T ----------------------------------
  *   For a symmetric Gaussian kernel, the blur matrix is symmetric:
  *     J = J^T, so A*v = J^T*(J*v) + lambda*v = blur(blur(v)) + lambda*v
  *   Each CG iteration needs just TWO JVP calls (no reverse-mode AD needed).
  *
- * ── Problem ──────────────────────────────────────────────────────────────────
+ * -- Problem ------------------------------------------------------------------
  *   Given: b = blur(x_true) + noise   (blurred noisy observation)
  *   Solve: min_x ||blur(x) - b||^2 + lambda ||x||^2   (Tikhonov)
  *   Via CG on normal equations: (J^T J + lambda I) x = J^T b
  *
- * ── Performance ──────────────────────────────────────────────────────────────
- *   ~30-40 CG iterations × 2 JVP calls = ~60-80 pipeline realizations.
- *   At ~100-200 ms per realization (1920×1080, krad=6): ~10-15 s total.
+ * -- Performance --------------------------------------------------------------
+ *   ~30-40 CG iterations x 2 JVP calls = ~60-80 pipeline realizations.
+ *   At ~100-200 ms per realization (1920x1080, krad=6): ~10-15 s total.
  *   Typical PSNR improvement: ~4-8 dB over the blurred input.
  */
 
@@ -48,7 +48,7 @@ using namespace Halide;
 
 static const float PI_F = 3.14159265358979f;
 
-// ── Image I/O ────────────────────────────────────────────────────────────────
+// -- Image I/O ----------------------------------------------------------------
 
 Buffer<float> load_grayscale(const char *path) {
     int w, h, c;
@@ -76,7 +76,7 @@ void save_grayscale(const Buffer<float> &buf, const char *path) {
     printf("Saved   '%s'\n", path);
 }
 
-// ── Reference blur (plain C++) ───────────────────────────────────────────────
+// -- Reference blur (plain C++) -----------------------------------------------
 // Uses the SAME analytic normalization as the Halide pipeline.
 
 Buffer<float> reference_blur(const Buffer<float> &src, float sigma) {
@@ -107,7 +107,7 @@ Buffer<float> reference_blur(const Buffer<float> &src, float sigma) {
     return out;
 }
 
-// ── PSNR ─────────────────────────────────────────────────────────────────────
+// -- PSNR ---------------------------------------------------------------------
 
 double compute_psnr(const Buffer<float> &a, const Buffer<float> &b) {
     int W = a.width(), H = a.height();
@@ -122,7 +122,7 @@ double compute_psnr(const Buffer<float> &a, const Buffer<float> &b) {
     return 10.0 * std::log10(1.0 / mse);
 }
 
-// ── Main ─────────────────────────────────────────────────────────────────────
+// -- Main ---------------------------------------------------------------------
 
 int main(int argc, char **argv) {
     const char *input_path = argc > 1 ? argv[1] : "data/reference_input.jpg";
@@ -132,7 +132,7 @@ int main(int argc, char **argv) {
     const int H = sharp_buf.height();
     printf("Image size: %d x %d\n\n", W, H);
 
-    // ── Generate blurred + noisy observation ─────────────────────────────
+    // -- Generate blurred + noisy observation -----------------------------
     const float sigma = 1.5f;
     const float noise_sigma = 0.002f;
     printf("Blur sigma:  %.1f\n", sigma);
@@ -148,9 +148,9 @@ int main(int argc, char **argv) {
     double input_psnr = compute_psnr(sharp_buf, observed);
     printf("Input PSNR:  %.2f dB  (blurred+noisy vs sharp)\n\n", input_psnr);
 
-    // ── Build Halide blur pipeline ───────────────────────────────────────
+    // -- Build Halide blur pipeline ---------------------------------------
     // The JVP of this pipeline w.r.t. the input image computes blur(v)
-    // for any tangent direction v — the Jacobian-vector product of the
+    // for any tangent direction v - the Jacobian-vector product of the
     // blur operator.  For a linear pipeline, J*v = blur(v) regardless of
     // the point at which the derivative is evaluated.
     const int krad = (int)std::ceil(3.0f * sigma);
@@ -179,7 +179,7 @@ int main(int argc, char **argv) {
     norm_kernel.compute_root();
     blur_x.compute_root();
 
-    // ── JVP w.r.t. input image ───────────────────────────────────────────
+    // -- JVP w.r.t. input image -------------------------------------------
     // tangent_buf holds the "direction" vector v.  tangent_v wraps it as a
     // Halide Func so propagate_tangents can use it as the tangent input.
     // Between JVP realizations, we update tangent_buf contents in C++;
@@ -192,7 +192,7 @@ int main(int argc, char **argv) {
     Func jvp = propagate_tangents(blur_y, {{inp.name(), tangent_v}});
     jvp.compute_root();
 
-    // ── JIT compile ──────────────────────────────────────────────────────
+    // -- JIT compile ------------------------------------------------------
     printf("Compiling JIT...");
     fflush(stdout);
     for (int yy = 0; yy < H; yy++)
@@ -204,13 +204,13 @@ int main(int argc, char **argv) {
     printf(" done (%.1f s)\n\n",
            std::chrono::duration<double>(t_jit1 - t_jit0).count());
 
-    // ── Conjugate Gradient ───────────────────────────────────────────────
+    // -- Conjugate Gradient -----------------------------------------------
     // Solve (J^T J + lambda I) x = J^T b
     // where J = blur, J^T = J (symmetric Gaussian), b = observed image.
     //
     // Each CG iteration computes A*p = blur(blur(p)) + lambda*p via:
-    //   1. Copy p into tangent_buf → realize JVP → tmp = blur(p)
-    //   2. Copy tmp into tangent_buf → realize JVP → Ap = blur(blur(p))
+    //   1. Copy p into tangent_buf -> realize JVP -> tmp = blur(p)
+    //   2. Copy tmp into tangent_buf -> realize JVP -> Ap = blur(blur(p))
     //   3. Ap += lambda * p
     const float lambda = 0.0005f;
     const int max_cg = 50;
@@ -306,7 +306,7 @@ int main(int argc, char **argv) {
     printf("\nCG wall time: %.1f s\n",
            std::chrono::duration<double>(t_cg1 - t_cg0).count());
 
-    // ── Results ──────────────────────────────────────────────────────────
+    // -- Results ----------------------------------------------------------
     double recovered_psnr = compute_psnr(sharp_buf, x_buf);
     printf("\nInput PSNR:     %.2f dB\n", input_psnr);
     printf("Recovered PSNR: %.2f dB\n", recovered_psnr);

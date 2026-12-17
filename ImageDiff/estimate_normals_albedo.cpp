@@ -4,7 +4,7 @@
  * Joint recovery of a normal map and diffuse albedo texture from RGB
  * renderings under 3 known directional lights (photometric stereo).
  *
- * ── Showcase: 3D ImageParam JVP ─────────────────────────────────────────────
+ * -- Showcase: 3D ImageParam JVP ---------------------------------------------
  *   propagate_tangents(rendered, {{normals_ip.name(), tangent_v}})
  *   differentiates a nonlinear Lambertian shading pipeline w.r.t. a
  *   3-channel normal-map ImageParam (W x H x 3).
@@ -18,18 +18,18 @@
  *   all 3 lights by changing the Param value between realize() calls.
  *   9 JVP calls per iteration (3 lights x 3 basis vectors).
  *
- * ── Forward model ───────────────────────────────────────────────────────────
+ * -- Forward model -----------------------------------------------------------
  *   rendered_l(x,y,c) = albedo(x,y,c) * max(dot(normalize(normals(x,y,:)), L_l), 0)
  *
  *   The albedo is a concrete Buffer (tangent = 0), so the JVP only
  *   differentiates through the normals path.
  *
- * ── Optimization ────────────────────────────────────────────────────────────
+ * -- Optimization ------------------------------------------------------------
  *   Adam for both normals and albedo.  Normal gradient via JVP (3 basis
  *   vectors x 3 lights = 9 JVP calls).  Albedo gradient is analytical
  *   (rendering is linear in albedo).
  *
- * ── Ground truth ────────────────────────────────────────────────────────────
+ * -- Ground truth ------------------------------------------------------------
  *   512 x 512, four quadrants:
  *     Top-left:     flat normal (0,0,1),              red albedo
  *     Top-right:    wavy sin/cos ripples,             green albedo
@@ -54,7 +54,7 @@ using namespace Halide;
 
 static const float PI_F = 3.14159265358979f;
 
-// ── Image I/O (RGB) ─────────────────────────────────────────────────────────
+// -- Image I/O (RGB) ---------------------------------------------------------
 
 void save_rgb(const Buffer<float> &buf, const char *path) {
     int W = buf.width(), H = buf.height();
@@ -85,7 +85,7 @@ void save_normal_map(const Buffer<float> &normals, const char *path) {
     printf("Saved   '%s'\n", path);
 }
 
-// ── PSNR (RGB) ──────────────────────────────────────────────────────────────
+// -- PSNR (RGB) --------------------------------------------------------------
 
 double compute_psnr_rgb(const Buffer<float> &a, const Buffer<float> &b) {
     int W = a.width(), H = a.height();
@@ -101,7 +101,7 @@ double compute_psnr_rgb(const Buffer<float> &a, const Buffer<float> &b) {
     return 10.0 * std::log10(1.0 / mse);
 }
 
-// ── Ground truth generation ─────────────────────────────────────────────────
+// -- Ground truth generation -------------------------------------------------
 
 void generate_ground_truth(int W, int H,
                            Buffer<float> &normals_out,
@@ -162,7 +162,7 @@ void generate_ground_truth(int W, int H,
         }
 }
 
-// ── Host-side rendering ─────────────────────────────────────────────────────
+// -- Host-side rendering -----------------------------------------------------
 
 Buffer<float> render_host(const Buffer<float> &normals,
                           const Buffer<float> &albedo,
@@ -181,19 +181,19 @@ Buffer<float> render_host(const Buffer<float> &normals,
     return out;
 }
 
-// ── Main ─────────────────────────────────────────────────────────────────────
+// -- Main ---------------------------------------------------------------------
 
 int main() {
     const int W = 512, H = 512;
     printf("Image size: %d x %d (RGB)\n\n", W, H);
 
-    // ── Generate ground truth ────────────────────────────────────────────
+    // -- Generate ground truth --------------------------------------------
     Buffer<float> normals_true, albedo_true;
     generate_ground_truth(W, H, normals_true, albedo_true);
     save_normal_map(normals_true, "data/normals_true.jpg");
     save_rgb(albedo_true, "data/albedo_true.jpg");
 
-    // ── 3 light directions (photometric stereo) ──────────────────────────
+    // -- 3 light directions (photometric stereo) --------------------------
     const int NUM_LIGHTS = 3;
     float lights[NUM_LIGHTS][3] = {
         { 1.0f,  1.0f,  2.0f},   // front-right
@@ -211,7 +211,7 @@ int main() {
     for (int l = 0; l < NUM_LIGHTS; l++)
         printf("  L%d = (%.4f, %.4f, %.4f)\n", l, lights[l][0], lights[l][1], lights[l][2]);
 
-    // ── Render target images ─────────────────────────────────────────────
+    // -- Render target images ---------------------------------------------
     Buffer<float> targets[NUM_LIGHTS];
     const char *target_paths[NUM_LIGHTS] = {
         "data/normals_target_L0.jpg",
@@ -225,7 +225,7 @@ int main() {
     }
     printf("\n");
 
-    // ── Build Halide pipeline ────────────────────────────────────────────
+    // -- Build Halide pipeline --------------------------------------------
     // Light direction as Params -- change between realize() calls to
     // handle different lights with one compiled pipeline.
     ImageParam normals_ip(Float(32), 3, "normals");
@@ -262,7 +262,7 @@ int main() {
     nn.compute_root();
     ndotl.compute_root();
 
-    // ── JVP w.r.t. normals ───────────────────────────────────────────────
+    // -- JVP w.r.t. normals -----------------------------------------------
     Buffer<float> tangent_buf(W, H, 3);
     Func tangent_v("tv");
     tangent_v(x, y, c) = tangent_buf(x, y, c);
@@ -271,7 +271,7 @@ int main() {
     Func jvp = propagate_tangents(rendered, {{normals_ip.name(), tangent_v}});
     jvp.compute_root();
 
-    // ── JIT compile ──────────────────────────────────────────────────────
+    // -- JIT compile ------------------------------------------------------
     Buffer<float> normals_est(W, H, 3);
     for (int yy = 0; yy < H; yy++)
         for (int xx = 0; xx < W; xx++) {
@@ -298,7 +298,7 @@ int main() {
     printf(" done (%.1f s)\n\n",
            std::chrono::duration<double>(t_jit1 - t_jit0).count());
 
-    // ── Optimization: Adam for normals + albedo ──────────────────────────
+    // -- Optimization: Adam for normals + albedo --------------------------
     const float normals_lr = 0.03f;
     const float albedo_lr = 0.01f;
     const float beta1 = 0.9f, beta2 = 0.999f, eps = 1e-8f;
@@ -342,7 +342,7 @@ int main() {
                     grad_a(xx, yy, cc) = 0.0f;
                 }
 
-        // ── Accumulate gradients over 3 lights ──────────────────────
+        // -- Accumulate gradients over 3 lights ----------------------
         for (int l = 0; l < NUM_LIGHTS; l++) {
             float lx = lights[l][0], ly = lights[l][1], lz = lights[l][2];
 
@@ -405,7 +405,7 @@ int main() {
                 grad_n(xx, yy, 2) += lambda_n * 2.0f * (normals_est(xx, yy, 2) - 1.0f);
             }
 
-        // ── Adam update for normals ──────────────────────────────────
+        // -- Adam update for normals ----------------------------------
         float bc1 = 1.0f - std::pow(beta1, (float)(iter + 1));
         float bc2 = 1.0f - std::pow(beta2, (float)(iter + 1));
 
@@ -432,7 +432,7 @@ int main() {
                 normals_est(xx, yy, 2) = n2 / nl;
             }
 
-        // ── Adam update for albedo ───────────────────────────────────
+        // -- Adam update for albedo -----------------------------------
         for (int yy = 0; yy < H; yy++)
             for (int xx = 0; xx < W; xx++)
                 for (int cc = 0; cc < 3; cc++) {
@@ -448,7 +448,7 @@ int main() {
         auto t1 = std::chrono::high_resolution_clock::now();
         double ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
 
-        // ── Print progress ───────────────────────────────────────────
+        // -- Print progress -------------------------------------------
         if (iter % 10 == 0 || iter == max_iters - 1) {
             double loss = 0.0;
             for (int l = 0; l < NUM_LIGHTS; l++) {
@@ -478,7 +478,7 @@ int main() {
     printf("\nOptimization wall time: %.1f s\n",
            std::chrono::duration<double>(t_opt1 - t_opt0).count());
 
-    // ── Results ──────────────────────────────────────────────────────────
+    // -- Results ----------------------------------------------------------
     double normal_psnr = compute_psnr_rgb(normals_true, normals_est);
     double albedo_psnr = compute_psnr_rgb(albedo_true, albedo_est);
     Buffer<float> ren0 = render_host(normals_est, albedo_est,

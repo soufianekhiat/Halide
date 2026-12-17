@@ -4,7 +4,7 @@ project(HalideImageDiff CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED YES)
 
-# ── Locate the Halide build tree ──────────────────────────────────────────────
+# -- Locate the Halide build tree ----------------------------------------------
 # This project links against the sk/Image_Diff build of Halide, which contains
 # propagate_tangents() in Halide.h. Adjust HALIDE_BUILD_DIR if the build is
 # in a different location.
@@ -34,9 +34,9 @@ set(IMAGEDIFF_INCS
     "${CMAKE_CURRENT_SOURCE_DIR}"  # stb_image.h / stb_image_write.h
 )
 
-# ── estimate_blur_radius ──────────────────────────────────────────────────────
+# -- estimate_blur_radius ------------------------------------------------------
 # 1 parameter (sigma), 1 JVP pass per gradient step.
-# Recovers Gaussian blur radius from a 1920×1080 image.
+# Recovers Gaussian blur radius from a 1920x1080 image.
 add_executable(estimate_blur_radius estimate_blur_radius.cpp)
 target_include_directories(estimate_blur_radius PRIVATE ${IMAGEDIFF_INCS})
 target_link_libraries(estimate_blur_radius PRIVATE "${HALIDE_LIB}")
@@ -51,9 +51,9 @@ add_custom_command(TARGET estimate_blur_radius POST_BUILD
         "${HALIDE_DLL}" "$<TARGET_FILE_DIR:estimate_blur_radius>"
     COMMENT "Copying Halide.dll")
 
-# ── estimate_psf ──────────────────────────────────────────────────────────────
-# 49 parameters (7×7 PSF), 49 JVP passes per gradient step.
-# Recovers an unknown PSF from a 1920×1080 image.
+# -- estimate_psf --------------------------------------------------------------
+# 49 parameters (7x7 PSF), 49 JVP passes per gradient step.
+# Recovers an unknown PSF from a 1920x1080 image.
 add_executable(estimate_psf estimate_psf.cpp)
 target_include_directories(estimate_psf PRIVATE ${IMAGEDIFF_INCS})
 target_link_libraries(estimate_psf PRIVATE "${HALIDE_LIB}")
@@ -67,9 +67,9 @@ add_custom_command(TARGET estimate_psf POST_BUILD
         "${HALIDE_DLL}" "$<TARGET_FILE_DIR:estimate_psf>"
     COMMENT "Copying Halide.dll")
 
-# ── estimate_tone_curve ──────────────────────────────────────────────────────
+# -- estimate_tone_curve ------------------------------------------------------
 # 2 parameters (gamma, gain), 2 JVP passes per gradient step.
-# Recovers a tone curve from a 720×1080 image.
+# Recovers a tone curve from a 720x1080 image.
 # Showcase: saves per-pixel sensitivity maps (tangent images).
 add_executable(estimate_tone_curve estimate_tone_curve.cpp)
 target_include_directories(estimate_tone_curve PRIVATE ${IMAGEDIFF_INCS})
@@ -84,9 +84,9 @@ add_custom_command(TARGET estimate_tone_curve POST_BUILD
         "${HALIDE_DLL}" "$<TARGET_FILE_DIR:estimate_tone_curve>"
     COMMENT "Copying Halide.dll")
 
-# ── deblur_cg ────────────────────────────────────────────────────────────────
+# -- deblur_cg ----------------------------------------------------------------
 # Image deblurring via CG using ImageParam JVP.
-# Symmetric blur → J = J^T → A*v = blur(blur(v)) + lambda*v (two JVP calls).
+# Symmetric blur -> J = J^T -> A*v = blur(blur(v)) + lambda*v (two JVP calls).
 add_executable(deblur_cg deblur_cg.cpp)
 target_include_directories(deblur_cg PRIVATE ${IMAGEDIFF_INCS})
 target_link_libraries(deblur_cg PRIVATE "${HALIDE_LIB}")
@@ -100,7 +100,7 @@ add_custom_command(TARGET deblur_cg POST_BUILD
         "${HALIDE_DLL}" "$<TARGET_FILE_DIR:deblur_cg>"
     COMMENT "Copying Halide.dll")
 
-# ── optimize_texture ─────────────────────────────────────────────────────────
+# -- optimize_texture ---------------------------------------------------------
 # Texture recovery from shaded rendering via CG.
 # Asymmetric operator: J*v via JVP, J^T*w via host-side blur.
 add_executable(optimize_texture optimize_texture.cpp)
@@ -116,7 +116,7 @@ add_custom_command(TARGET optimize_texture POST_BUILD
         "${HALIDE_DLL}" "$<TARGET_FILE_DIR:optimize_texture>"
     COMMENT "Copying Halide.dll")
 
-# ── estimate_normals_albedo ──────────────────────────────────────────────────
+# -- estimate_normals_albedo --------------------------------------------------
 # Joint normal map + albedo recovery from directional lighting (RGB).
 # 3D ImageParam JVP, 3 basis-vector JVP calls per iteration + closed-form albedo.
 add_executable(estimate_normals_albedo estimate_normals_albedo.cpp)

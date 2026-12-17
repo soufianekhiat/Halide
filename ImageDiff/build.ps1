@@ -15,14 +15,14 @@ if ($Clean -and (Test-Path $BuildDir)) {
     Remove-Item -Recurse -Force $BuildDir
 }
 
-# ── Configure ─────────────────────────────────────────────────────────────
+# -- Configure -------------------------------------------------------------
 if (-not (Test-Path "$BuildDir\CMakeCache.txt")) {
     Write-Host "`n=== CMake Configure ===" -ForegroundColor Cyan
     cmake -S $Root -B $BuildDir
     if ($LASTEXITCODE -ne 0) { throw "CMake configure failed" }
 }
 
-# ── Build ─────────────────────────────────────────────────────────────────
+# -- Build -----------------------------------------------------------------
 Write-Host "`n=== CMake Build (Release) ===" -ForegroundColor Cyan
 cmake --build $BuildDir --config Release
 if ($LASTEXITCODE -ne 0) { throw "CMake build failed" }
