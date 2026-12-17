@@ -293,7 +293,7 @@ std::string usage() {
         R"USAGE(
 HalideTraceViz accepts Halide-generated binary tracing packets from
 stdin, and outputs them as raw 8-bit rgba32 pixel values to
-stdout (raw BGRA32 frames), or encodes directly to a video file when
+stdout, or encodes directly to a video file when
 -o is given.
 
 E.g. to encode a video on Linux/Mac:
@@ -306,7 +306,7 @@ Start HalideTraceViz first so it creates the pipe, then run the pipeline:
  start "" HalideTraceViz --input \\.\pipe\halide_trace --size 1920 1080 --timestep 10000 -o output.mp4 <the -f args>
  set HL_TRACE_FILE=\\.\pipe\halide_trace && <command to run pipeline>
 
-To output raw BGRA32 frames to stdout (for piping to an external tool),
+To output raw RGBA32 frames to stdout (for piping to an external tool),
 omit -o.
 
 The arguments to HalideTraceViz specify how to lay out and render the
@@ -319,7 +319,7 @@ parameters should be set zero or one times:
      the Halide pipeline to connect, enabling live streaming.
 
  -o filename: Encode the visualization directly to filename using
-     FFmpeg (e.g. output.mp4). If omitted, raw BGRA32 frames are
+     FFmpeg (e.g. output.mp4). If omitted, raw RGBA32 frames are
      written to stdout.
 
  --fps N: Frames per second for the encoded video. Defaults to 30.
@@ -1184,8 +1184,8 @@ struct VideoEncoder {
             fail() << "Could not allocate packet";
         }
 
-        // Input frames are BGRA (B in low byte, A in high byte of uint32_t)
-        sws_ctx = sws_getContext(w, h, AV_PIX_FMT_BGRA,
+        // Input frames are RGBA (R in low byte, A in high byte of uint32_t)
+        sws_ctx = sws_getContext(w, h, AV_PIX_FMT_RGBA,
                                   w, h, AV_PIX_FMT_YUV420P,
                                   SWS_BILINEAR, nullptr, nullptr, nullptr);
         if (!sws_ctx) {
@@ -1193,11 +1193,11 @@ struct VideoEncoder {
         }
     }
 
-    void encode_frame(const uint32_t *bgra_pixels) {
+    void encode_frame(const uint32_t *rgba_pixels) {
         if (av_frame_make_writable(yuv_frame) < 0) {
             fail() << "Could not make frame writable";
         }
-        const uint8_t *src_data[1] = {reinterpret_cast<const uint8_t *>(bgra_pixels)};
+        const uint8_t *src_data[1] = {reinterpret_cast<const uint8_t *>(rgba_pixels)};
         int src_linesize[1] = {width * 4};
         sws_scale(sws_ctx, src_data, src_linesize, 0, height,
                   yuv_frame->data, yuv_frame->linesize);
