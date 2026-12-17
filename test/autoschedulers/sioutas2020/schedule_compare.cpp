@@ -23,6 +23,7 @@ using namespace Halide;
 // parameterised by a suffix so two pipelines can coexist in one process.
 static Pipeline make_gaussian_sobel(const std::string &suffix) {
     ImageParam input(Float(32), 2, "input" + suffix);
+    input.set_estimates({{0, 1920}, {0, 1080}});
     Var x("x"), y("y");
 
     Func blur_x("blur_x" + suffix);
@@ -56,6 +57,7 @@ static Pipeline make_gaussian_sobel(const std::string &suffix) {
 
 static Pipeline make_local_stats(const std::string &suffix) {
     ImageParam input(Float(32), 2, "ls_input" + suffix);
+    input.set_estimates({{0, 1920}, {0, 1080}});
     Var x("x"), y("y");
     RDom r(-2, 5, -2, 5);
 
@@ -79,8 +81,8 @@ struct Benchmark {
 };
 
 static const Benchmark kBenchmarks[] = {
-    {"Gaussian+Sobel (1920×1080)", make_gaussian_sobel},
-    {"Local statistics (1920×1080)", make_local_stats},
+    {"Gaussian+Sobel (1920x1080)", make_gaussian_sobel},
+    {"Local statistics (1920x1080)", make_local_stats},
 };
 
 static const Target kTarget{"x86-64-linux-sse41-avx-avx2-cuda"};
@@ -89,16 +91,16 @@ static void run_comparison(const char *name,
                             Pipeline (*make)(const std::string &),
                             const char *s2020_lib,
                             const char *a2021_lib) {
-    std::cout << "\n══════════════════════════════════════════════════════════\n"
+    std::cout << "\n==========================================================\n"
               << "  Pipeline: " << name << "\n"
-              << "══════════════════════════════════════════════════════════\n";
+              << "==========================================================\n";
 
     // Sioutas2020
     {
         Pipeline p = make("_s");
         AutoschedulerParams params{"Sioutas2020"};
         auto r = p.apply_autoscheduler(kTarget, params);
-        std::cout << "\n── Sioutas2020 ─────────────────────────────────────────\n"
+        std::cout << "\n-- Sioutas2020 -----------------------------------------\n"
                   << r.schedule_source << "\n";
     }
 
@@ -109,7 +111,7 @@ static void run_comparison(const char *name,
                                     {{"parallelism", "80"},
                                      {"beam_size",   "32"}}};
         auto r = p.apply_autoscheduler(kTarget, params);
-        std::cout << "\n── Anderson2021 ────────────────────────────────────────\n"
+        std::cout << "\n-- Anderson2021 ----------------------------------------\n"
                   << r.schedule_source << "\n";
     }
 }
@@ -134,7 +136,7 @@ int main(int argc, char **argv) {
             run_comparison(bm.name, bm.make, argv[1], argv[2]);
         }
 
-        std::cout << "\nDone.\n";
+        std::cout << "\nSuccess!\n";
 
 #ifdef HALIDE_WITH_EXCEPTIONS
     } catch (const Halide::Error &e) {
