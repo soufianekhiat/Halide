@@ -1,5 +1,5 @@
 /**
- * Sioutas2020 autoscheduler — correctness test
+ * Sioutas2020 autoscheduler - correctness test
  *
  * Mirrors the pattern of test/autoschedulers/anderson2021/test.cpp.
  * Each case calls apply_autoscheduler() and checks the resulting
@@ -70,11 +70,11 @@ int main(int argc, char **argv) {
 #endif
         load_plugin(argv[1]);
 
-        // Full cost-model path (default) — uses split+.gpu() instead of gpu_tile.
+        // Full cost-model path (default) - uses split+.gpu() instead of gpu_tile.
         AutoschedulerParams gpu{"Sioutas2020"};
-        // CPU-only path — always uses SimpleAutoSchedule.
+        // CPU-only path - always uses SimpleAutoSchedule.
         AutoschedulerParams cpu{"Sioutas2020"};
-        // SimpleAutoSchedule path — legacy extent-based gpu_tile heuristic.
+        // SimpleAutoSchedule path - legacy extent-based gpu_tile heuristic.
         AutoschedulerParams simple_gpu{
             "Sioutas2020",
             {{"enable_fusion", "0"}, {"enable_cost_model", "0"}}};
@@ -98,7 +98,7 @@ int main(int argc, char **argv) {
             printf("PASS  1: pointwise GPU\n");
         }
 
-        // 2. 3×3 stencil with an expensive producer.
+        // 2. 3x3 stencil with an expensive producer.
         {
             Func f("stc_f"), h("stc_h");
             // Make f expensive so it is NOT inlined.
@@ -110,7 +110,7 @@ int main(int argc, char **argv) {
 
             auto r = Pipeline(h).apply_autoscheduler(kGPU, simple_gpu);
             expect_contains(r.schedule_source, "gpu_tile", "stencil GPU");
-            printf("PASS  2: 3×3 stencil GPU\n");
+            printf("PASS  2: 3x3 stencil GPU\n");
         }
 
         // 3. Stencil chain (6 stages).
@@ -141,7 +141,7 @@ int main(int argc, char **argv) {
             printf("PASS  4: separable blur GPU\n");
         }
 
-        // 5. 3-channel (c) image — should tile x and y.
+        // 5. 3-channel (c) image - should tile x and y.
         {
             ImageParam input(Float(32), 3, "rgb_in");
             Func out("rgb_out");
@@ -221,7 +221,7 @@ int main(int argc, char **argv) {
         // 10. Scalar (0-D) reduction.
         //     The scalar output itself cannot be GPU-tiled; its schedule must
         //     be compute_root() only.  (The ImageParam wrapper IS a 2-D pure
-        //     function and will legitimately receive gpu_tile — that is fine.)
+        //     function and will legitimately receive gpu_tile - that is fine.)
         {
             ImageParam input(Float(32), 2, "sc_input");
             Func total("total");
@@ -238,7 +238,7 @@ int main(int argc, char **argv) {
             printf("PASS 10: scalar (0-D) reduction GPU\n");
         }
 
-        // 11. Scan — prefix sum along y.  Update has complex LHS
+        // 11. Scan - prefix sum along y.  Update has complex LHS
         //     (r is the index, not the pure var y), so update falls back.
         {
             ImageParam input(Float(32), 2, "scan_input");
@@ -263,8 +263,8 @@ int main(int argc, char **argv) {
             Func f("mu_f");
             RDom r(-1, 3, -1, 3);
             f(x, y) = 0.0f;
-            f(x, y) += input(x + r.x, y + r.y);   // gather — pure LHS
-            f(x, y) *= 1.0f / 9.0f;                 // scale  — pure LHS
+            f(x, y) += input(x + r.x, y + r.y);   // gather - pure LHS
+            f(x, y) *= 1.0f / 9.0f;                 // scale  - pure LHS
             f.set_estimate(x, 0, 1024).set_estimate(y, 0, 1024);
 
             auto result = Pipeline(f).apply_autoscheduler(kGPU, simple_gpu);
@@ -291,7 +291,7 @@ int main(int argc, char **argv) {
         // CPU tests
         // ----------------------------------------------------------------
 
-        // 14. Stencil on CPU — must NOT use gpu_tile; must use compute_root.
+        // 14. Stencil on CPU - must NOT use gpu_tile; must use compute_root.
         {
             Func f("cpu_f"), g("cpu_g");
             f(x, y) = sqrt(cast<float>(x * x + y * y + 1));

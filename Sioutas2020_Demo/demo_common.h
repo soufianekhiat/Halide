@@ -338,7 +338,7 @@ static inline void print_cpu_perf_table(Report &rpt,
     table_sep(rpt);
 }
 
-// GPU perf table: GPU-capable schedulers only (no Adams2019 — it's CPU-only)
+// GPU perf table: GPU-capable schedulers only (no Adams2019 - it's CPU-only)
 static inline void print_gpu_perf_table(Report &rpt,
                                         double ms_s,   // Sioutas2020
                                         double ms_a21, // Anderson2021

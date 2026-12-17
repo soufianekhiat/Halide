@@ -6,8 +6,8 @@
  *
  * Pipeline (inspired by the TACO benchmark suite from the paper):
  *   input
- *     └─ 5-tap separable Gaussian blur  (blur_x → blur_y)
- *          └─ Sobel gradient magnitude  (gx, gy → magnitude)
+ *     -- 5-tap separable Gaussian blur  (blur_x -> blur_y)
+ *          -- Sobel gradient magnitude  (gx, gy -> magnitude)
  *
  * The pipeline exercises:
  *   - Multi-stage stencils (separable kernel)
@@ -15,8 +15,8 @@
  *   - Simple pointwise stages (gx, gy as element-wise functions)
  *
  * Compiled twice by CMake:
- *   - autoschedule with Sioutas2020   → sioutas2020_bench_s
- *   - autoschedule with Anderson2021  → sioutas2020_bench_a
+ *   - autoschedule with Sioutas2020   -> sioutas2020_bench_s
+ *   - autoschedule with Anderson2021  -> sioutas2020_bench_a
  * Both are then benchmarked with RunGenMain --benchmarks=all.
  */
 
@@ -71,7 +71,7 @@ public:
 
 // ---------------------------------------------------------------------------
 // A heavier workload: bilateral-grid-style local statistics
-// (mean + variance in a 5×5 neighbourhood).  Tests pipelines with multiple
+// (mean + variance in a 5x5 neighbourhood).  Tests pipelines with multiple
 // independent reduction stages that the schedulers must decide to fuse or not.
 // ---------------------------------------------------------------------------
 
