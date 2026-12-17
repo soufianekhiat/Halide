@@ -10,7 +10,7 @@ $ErrorActionPreference = "Stop"
 $root     = Split-Path -Parent $MyInvocation.MyCommand.Definition
 $buildDir = Join-Path $root "build_hlsl_tests"
 
-# Auto-detect Halide install — prefer install_halide_only (built with SM6 support)
+# Auto-detect Halide install - prefer install_halide_only (built with SM6 support)
 if (-not $HalideDir) {
     $candidates = @(
         (Join-Path $root "install_halide_only\lib\cmake\Halide"),

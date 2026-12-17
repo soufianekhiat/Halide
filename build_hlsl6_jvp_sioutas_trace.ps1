@@ -19,7 +19,7 @@ $ClangDir = "C:/git/Halide/LLVM_22_1_1/lib/cmake/clang"
 
 # vcpkg Find-module hints (FindJPEG/FindPNG/FindZLIB use _INCLUDE_DIR / _LIBRARY vars).
 # Use the generic *_LIBRARY (release) so the imported targets get a config-agnostic
-# IMPORTED_LOCATION — required once WITH_UTILS=ON links Halide::ImageIO under the
+# IMPORTED_LOCATION - required once WITH_UTILS=ON links Halide::ImageIO under the
 # multi-config VS generator (Debug/Release/MinSizeRel/RelWithDebInfo).
 # All deps (ffmpeg, libjpeg-turbo, libpng, zlib) installed release-only via classic vcpkg
 $VcpkgPrefix = "C:/git/vcpkg/installed/x64-windows-release"
