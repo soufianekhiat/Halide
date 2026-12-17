@@ -2,14 +2,14 @@
 # Tests for the Sioutas2020 autoscheduler
 #
 # Test groups used:
-#   sioutas2020           — all Sioutas2020 tests
-#   autoschedulers_cpu    — runs without GPU hardware
-#   autoschedulers_cuda   — requires NVPTX in LLVM + CUDA hardware for exec
-#   multithreaded         — may use multiple CPU threads
+#   sioutas2020           - all Sioutas2020 tests
+#   autoschedulers_cpu    - runs without GPU hardware
+#   autoschedulers_cuda   - requires NVPTX in LLVM + CUDA hardware for exec
+#   multithreaded         - may use multiple CPU threads
 ##
 
 # =================================================================
-# test.cpp — correctness test
+# test.cpp - correctness test
 #
 # Uses apply_autoscheduler() only (no JIT compilation, no GPU HW).
 # Both GPU and CPU targets are exercised by checking schedule strings.
@@ -31,7 +31,7 @@ set_tests_properties(sioutas2020_test_apps_autoscheduler PROPERTIES
                      "LD_LIBRARY_PATH=path_list_prepend:$<TARGET_FILE_DIR:Halide_Sioutas2020>")
 
 # =================================================================
-# schedule_compare — diagnostic: print both schedules side-by-side
+# schedule_compare - diagnostic: print both schedules side-by-side
 # =================================================================
 
 add_executable(sioutas2020_schedule_compare schedule_compare.cpp)
@@ -49,10 +49,10 @@ add_halide_test(sioutas2020_schedule_compare
 
 set_tests_properties(sioutas2020_schedule_compare PROPERTIES
                      ENVIRONMENT_MODIFICATION
-                     "LD_LIBRARY_PATH=path_list_prepend:$<TARGET_FILE_DIR:Halide_Sioutas2020>;$<TARGET_FILE_DIR:Halide_Anderson2021>")
+                     "LD_LIBRARY_PATH=path_list_prepend:$<TARGET_FILE_DIR:Halide_Sioutas2020>;LD_LIBRARY_PATH=path_list_prepend:$<TARGET_FILE_DIR:Halide_Anderson2021>")
 
 # =================================================================
-# bench_generator.cpp — GPU execution benchmarks
+# bench_generator.cpp - GPU execution benchmarks
 #
 # The same generator is compiled twice (different autoschedulers) so
 # RunGenMain can be used to compare wall-clock throughput on real GPU HW.
