@@ -44,14 +44,18 @@ inline std::string unescape_spaces(const std::string &str) {
 }
 
 inline std::ostream &write_halide_type(std::ostream &os, const halide_type_t &t) {
-    os << (int)t.code << " " << (int)t.bits;
+    // The trace tag carries a lanes field per type. halide_type_t describes
+    // an element type and has nowhere to store it, so write the scalar 1.
+    os << (int)t.code << " " << (int)t.bits << " " << 1;
     return os;
 }
 
 inline std::istream &read_halide_type(std::istream &is, halide_type_t &t) {
     // type.code is an enum; type.bits is a uint8 and might be read as char.
-    int type_code, type_bits;
-    is >> type_code >> type_bits;
+    // The trailing lanes field is consumed to keep the stream in sync, but
+    // halide_type_t describes an element type and does not store it.
+    int type_code, type_bits, type_lanes;
+    is >> type_code >> type_bits >> type_lanes;
     t.code = (halide_type_code_t)type_code;
     t.bits = (uint8_t)type_bits;
     return is;
