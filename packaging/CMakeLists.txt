@@ -170,6 +170,7 @@ install(
 
 install(
     PROGRAMS
+        ${Halide_SOURCE_DIR}/src/autoschedulers/adams2019/adams2019_autotune_loop.py
         ${Halide_SOURCE_DIR}/src/autoschedulers/adams2019/adams2019_autotune_loop.sh
         ${Halide_SOURCE_DIR}/src/autoschedulers/anderson2021/anderson2021_autotune_loop.sh
     DESTINATION ${Halide_INSTALL_TOOLSDIR}
