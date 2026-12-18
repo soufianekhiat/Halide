@@ -177,6 +177,33 @@ int main(int argc, char **argv) {
         }
     }
 
+    printf("Running unsigned parameter compared with zero test\n");
+    {
+        // The update does real work whenever the test holds, so the loop must
+        // survive loop trimming. Normalizing the unsigned comparison used to
+        // wrap around to the type's maximum, inverting it and deleting the
+        // loop.
+        Var x("x"), a("a");
+        Param<uint8_t> mode("mode");
+        mode.set(0);
+
+        Func g("g"), h("h"), acc("acc");
+        g(a) = 10.0f + a;
+        h(a) = select(mode == cast<uint8_t>(0), g(a), 0.0f);
+        acc(x) = 0.0f;
+        RDom r(0, 4);
+        acc(r) += h(r);
+
+        Buffer<float> out = acc.realize({4});
+        for (int i = 0; i < 4; i++) {
+            float correct = 10.0f + i;
+            if (out(i) != correct) {
+                printf("acc(%d) = %f instead of %f\n", i, out(i), correct);
+                return 1;
+            }
+        }
+    }
+
     // Test tiled iteration on the gpu if there is support for GPU.
     // The gpu loop variable should not depend on outer gpu loop var.
     if (!get_jit_target_from_environment().has_gpu_feature()) {
