@@ -667,7 +667,33 @@ Stmt build_extern_produce(const map<string, Function> &env, Function f, const Ta
             extern_call_args.push_back(arg.expr);
         } else if (arg.is_func()) {
             Function input(arg.func);
-            if (!needs_crops && input.schedule().store_level() == input.schedule().compute_level()) {
+            // A Func scheduled inline is never realized, so no buffer is
+            // bound under its name. When it is a wrapper, hand the extern
+            // stage the buffer it wraps instead. Rewriting this reference
+            // once the wrapper is inlined cannot work: the inlining may
+            // already have happened, and then there is nothing here yet to
+            // rewrite.
+            if (const Call *wrapped = input.schedule().compute_level().is_inlined() ? input.is_wrapper() : nullptr) {
+                Expr buffer;
+                if (wrapped->call_type == Call::Halide) {
+                    string buf_name = wrapped->name;
+                    if (Function(wrapped->func).outputs() > 1) {
+                        buf_name += "." + std::to_string(wrapped->value_index);
+                    }
+                    buf_name += ".buffer";
+                    buffer = Variable::make(type_of<struct halide_buffer_t *>(), buf_name);
+                } else if (wrapped->param.defined()) {
+                    buffer = Variable::make(type_of<struct halide_buffer_t *>(),
+                                            wrapped->name + ".buffer", wrapped->param);
+                } else {
+                    internal_assert(wrapped->image.defined());
+                    buffer = Variable::make(type_of<struct halide_buffer_t *>(),
+                                            wrapped->name + ".buffer", wrapped->image);
+                }
+                extern_call_args.push_back(buffer);
+                buffers_to_annotate.emplace_back(buffer, input.dimensions());
+                buffers_contents_to_annotate.push_back(buffer);
+            } else if (!needs_crops && input.schedule().store_level() == input.schedule().compute_level()) {
                 for (int k = 0; k < input.outputs(); k++) {
                     string buf_name = input.name();
                     if (input.outputs() > 1) {
