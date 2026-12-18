@@ -177,7 +177,22 @@ def benchmark(args, sample_dir, fname, pipeline_id, schedule_id):
     if subprocess.run(conv, capture_output=True).returncode != 0:
         print(f"  featurization_to_sample failed for {sample_dir}")
         return None
-    return float(m.group(1))
+
+    runtime = float(m.group(1))
+    # A sample is only comparable against others measured the same way, and
+    # retraining globs every sample under one directory, so record what this
+    # one was measured on beside it.
+    (sample_dir / "sample.json").write_text(json.dumps({
+        "machine": args.machine_tag,
+        "pipeline": args.pipeline,
+        "target": args.target,
+        "parallelism": args.parallelism,
+        "arg_set": pipeline_id,
+        "seed": schedule_id,
+        "runtime_sec_per_iter": runtime,
+        "sample": str(sample),
+    }, indent=2) + "\n")
+    return runtime
 
 
 def retrain(args, weights):
@@ -219,6 +234,9 @@ def main():
                     help="concurrent codegen and harness builds")
     ap.add_argument("--compile-timeout", type=float, default=600.0)
     ap.add_argument("--benchmark-timeout", type=float, default=60.0)
+    ap.add_argument("--machine-tag", default=platform.node() or "unknown",
+                    help="identifies the machine a sample was measured on; "
+                         "defaults to the hostname")
     ap.add_argument("--cmake-generator", default="", help="passed to cmake -G")
     args = ap.parse_args()
 
