@@ -100,7 +100,7 @@ def build_benchmarks(args, batch_dir, built):
         lib = next(sample_dir.glob("*.lib"), None) or next(sample_dir.glob("*.a"), None)
         reg = next(sample_dir.glob("*.registration.cpp"), None)
         if lib and reg:
-            targets.append((sample_dir.name, reg, lib))
+            targets.append((sample_dir.name, reg, lib, fname))
     if not targets:
         return [], 0.0
 
@@ -110,7 +110,7 @@ def build_benchmarks(args, batch_dir, built):
         "set(CMAKE_CXX_STANDARD 17)",
         "find_package(Threads REQUIRED)",
     ]
-    for name, reg, lib in targets:
+    for name, reg, lib, _ in targets:
         tgt = f"bench_{name}"
         lines += [
             f'add_executable({tgt} "{args.rungen_main.as_posix()}" "{reg.as_posix()}")',
@@ -144,8 +144,8 @@ def build_benchmarks(args, batch_dir, built):
     if p.returncode != 0:
         print("  some benchmark harnesses failed to build:")
         print("   ", (p.stderr or p.stdout).strip()[-600:])
-    return [(batch_dir / name, fname) for (name, _, _), (_, fname)
-            in zip(targets, built)], time.monotonic() - t0
+    return [(batch_dir / name, fname)
+            for (name, _, _, fname) in targets], time.monotonic() - t0
 
 
 def benchmark(args, sample_dir, fname, pipeline_id, schedule_id):
@@ -282,8 +282,13 @@ def main():
             print(f"  benchmarking {len(benches)} samples serially")
             t0 = time.monotonic()
             measured = 0
-            for (sample_dir, fname), (_, _, seed) in zip(benches, names):
-                if benchmark(args, sample_dir, fname, set_idx, seed) is not None:
+            # Keyed by sample, not zipped: a sample that failed to generate or
+            # to build is missing from benches, and pairing by position would
+            # label every later sample with an earlier sample's seed.
+            seeds = {sample_dir: seed for (sample_dir, _, seed) in names}
+            for sample_dir, fname in benches:
+                if benchmark(args, sample_dir, fname, set_idx,
+                             seeds[sample_dir]) is not None:
                     measured += 1
             t_bench = time.monotonic() - t0
 
