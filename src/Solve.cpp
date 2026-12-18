@@ -1042,35 +1042,31 @@ class SolveForInterval : public IRVisitor {
         }
     }
 
+    // Integer types narrower than 32 bits, and all unsigned types, wrap around
+    // on overflow.
+    static bool can_wrap(const Type &t) {
+        return t.is_uint() || (t.is_int() && t.bits() < 32);
+    }
+
     void visit(const LT *lt) override {
-        // Normalize to le. For an unsigned type, subtracting one from a
-        // right-hand side of zero wraps around to the type's maximum, which
-        // turns a comparison no value can satisfy into one every value
-        // satisfies. Requiring the right-hand side to be at least one keeps
-        // the rewrite exact: the added term is false exactly when the
-        // subtraction would have wrapped.
-        if (lt->b.type().is_uint()) {
-            Expr cond = (make_one(lt->b.type()) <= lt->b) &&
-                        (lt->a <= (lt->b - 1));
-            cond.accept(this);
-        } else {
-            Expr cond = lt->a <= (lt->b - 1);
-            cond.accept(this);
+        // Normalize to le. If b is the least value of a type that wraps, b - 1
+        // is the greatest one, and the rewritten condition is always true
+        // instead of always false. Exclude that value of b explicitly.
+        Expr cond = lt->a <= (lt->b - 1);
+        if (Type t = lt->b.type(); can_wrap(t)) {
+            cond = (lt->b >= t.min() + 1) && cond;
         }
+        cond.accept(this);
     }
 
     void visit(const GT *gt) override {
-        // Normalize to ge, guarding the same wrap at the other end of the
-        // range: for an unsigned type, adding one to a right-hand side at the
-        // type's maximum wraps around to zero.
-        if (gt->b.type().is_uint()) {
-            Expr cond = (gt->b <= gt->b.type().max() - 1) &&
-                        (gt->a >= (gt->b + 1));
-            cond.accept(this);
-        } else {
-            Expr cond = gt->a >= (gt->b + 1);
-            cond.accept(this);
+        // Normalize to ge. As above, exclude the value of b for which b + 1
+        // wraps.
+        Expr cond = gt->a >= (gt->b + 1);
+        if (Type t = gt->b.type(); can_wrap(t)) {
+            cond = (gt->b <= t.max() - 1) && cond;
         }
+        cond.accept(this);
     }
 
     // The LE and GE visitors, when applied to min and max nodes,
