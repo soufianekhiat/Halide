@@ -1408,6 +1408,39 @@ static bool test_fast_math() {
 // likely() wraps a value with a branch-prediction hint but doesn't change its value.
 // The tangent should pass through unchanged.
 // f(x,y) = likely(p * cast<float>(x));  d/dp = cast<float>(x)
+static bool test_branch_tangent() {
+    Param<float> p;
+    p.set(2.0f);
+    Var x;
+    const int W = 6;
+
+    // branch() may only be the whole right-hand side of a definition, so the
+    // tangent of the branch is the whole right-hand side of the tangent Func.
+    Func f("f_branch");
+    f(x) = branch(x < 3, p * cast<float>(x), p * p);
+    Func df = propagate_tangents(f, p);
+    df.compute_root();
+    Buffer<float> got = df.realize({W});
+
+    // The select form computes the same tangent, branchlessly.
+    Func g("g_select");
+    g(x) = select(x < 3, p * cast<float>(x), p * p);
+    Func dg = propagate_tangents(g, p);
+    dg.compute_root();
+    Buffer<float> want = dg.realize({W});
+
+    for (int xx = 0; xx < W; xx++) {
+        float exp_v = xx < 3 ? (float)xx : 2.0f * 2.0f;
+        if (std::abs(got(xx) - exp_v) > 1e-5f || std::abs(want(xx) - exp_v) > 1e-5f) {
+            printf("FAIL test_branch_tangent at %d: branch %g select %g expected %g\n",
+                   xx, got(xx), want(xx), exp_v);
+            return false;
+        }
+    }
+    printf("test_branch_tangent: OK\n");
+    return true;
+}
+
 static bool test_likely_passthrough() {
     Param<float> p;
     p.set(2.0f);
@@ -1586,6 +1619,7 @@ int main(int argc, char **argv) {
     RUN(test_bitwise_zero_tangent);
     RUN(test_round_trunc_zero_tangent);
     RUN(test_let_expression);
+    RUN(test_branch_tangent);
 #undef RUN
 
     if (ok) {
