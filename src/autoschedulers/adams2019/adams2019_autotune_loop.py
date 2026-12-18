@@ -47,13 +47,19 @@ def plugin_name(autosched_bin: Path) -> Path:
 
 
 def run(cmd, timeout, **kw):
-    """Run a command, returning (ok, elapsed). A timeout is a result, not a crash."""
+    """Run a command, returning (ok, elapsed, timed_out).
+
+    A timeout is a result, not a crash, but it is reported apart from a
+    failure: a sample lost to the clock would otherwise look like a sample
+    the schedule search rejected, and a batch thinned by the timeout trains
+    on fewer points than it appears to.
+    """
     t0 = time.monotonic()
     try:
         p = subprocess.run(cmd, timeout=timeout, **kw)
-        return p.returncode == 0, time.monotonic() - t0
+        return p.returncode == 0, time.monotonic() - t0, False
     except subprocess.TimeoutExpired:
-        return False, time.monotonic() - t0
+        return False, time.monotonic() - t0, True
 
 
 def make_featurization(args, weights, sample_dir, seed, fname, extra_args):
@@ -77,10 +83,14 @@ def make_featurization(args, weights, sample_dir, seed, fname, extra_args):
     ]
     cmd += [a for a in extra_args if a]
     with open(sample_dir / "compile_log.txt", "wb") as log:
-        ok, secs = run(cmd, args.compile_timeout, stdout=log, stderr=subprocess.STDOUT)
-    if not ok:
-        print(f"  codegen failed or timed out for {sample_dir}")
-    return ok, secs
+        ok, secs, timed_out = run(cmd, args.compile_timeout, stdout=log,
+                                  stderr=subprocess.STDOUT)
+    if timed_out:
+        print(f"  codegen hit the {args.compile_timeout:g}s timeout for {sample_dir};"
+              f" raise --compile-timeout to keep this sample")
+    elif not ok:
+        print(f"  codegen failed for {sample_dir}")
+    return ok, secs, timed_out
 
 
 def build_benchmarks(args, batch_dir, built):
@@ -146,8 +156,8 @@ def benchmark(args, sample_dir, fname, pipeline_id, schedule_id):
     env = dict(os.environ, HL_NUM_THREADS=str(args.parallelism))
     out = sample_dir / "bench.txt"
     with open(out, "wb") as f:
-        ok, _ = run([str(exe), "--estimate_all", "--benchmarks=all"],
-                    args.benchmark_timeout, stdout=f, stderr=subprocess.STDOUT, env=env)
+        ok, _, _ = run([str(exe), "--estimate_all", "--benchmarks=all"],
+                       args.benchmark_timeout, stdout=f, stderr=subprocess.STDOUT, env=env)
     if not ok:
         print(f"  benchmarking failed or timed out for {sample_dir}")
         return None
@@ -261,8 +271,10 @@ def main():
                     lambda n: make_featurization(args, weights, n[0], n[2], n[1], extra),
                     names))
             t_codegen = time.monotonic() - t0
-            built = [(d, f) for (d, f, _), (ok, _) in zip(names, results) if ok]
-            print(f"  {len(built)}/{args.batch_size} generated in {t_codegen:.1f}s")
+            built = [(d, f) for (d, f, _), (ok, _, _) in zip(names, results) if ok]
+            timed_out = sum(1 for (_, _, t) in results if t)
+            lost = "" if not timed_out else f", {timed_out} lost to the timeout"
+            print(f"  {len(built)}/{args.batch_size} generated in {t_codegen:.1f}s{lost}")
 
             benches, t_link = build_benchmarks(args, batch_dir, built)
 
@@ -278,6 +290,7 @@ def main():
             t_train = retrain(args, weights)
             timings = {"batch": batch_id, "arg_set": set_idx,
                        "generated": len(built), "measured": measured,
+                       "timed_out": timed_out,
                        "codegen_s": round(t_codegen, 2), "link_s": round(t_link, 2),
                        "benchmark_s": round(t_bench, 2), "train_s": round(t_train, 2)}
             (batch_dir / "timings.json").write_text(json.dumps(timings, indent=2))
