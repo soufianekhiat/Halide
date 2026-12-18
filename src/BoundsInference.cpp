@@ -651,13 +651,18 @@ public:
             Expr null_handle = make_zero(Handle());
 
             vector<pair<Expr, int>> buffers_to_annotate;
+            map<string, int> query_occurrences;
             for (const auto &arg : args) {
                 if (arg.is_expr()) {
                     bounds_inference_args.push_back((*inliner)(arg.expr));
                 } else if (arg.is_func()) {
                     Function input(arg.func);
+                    int occurrence = query_occurrences[input.name()]++;
                     for (int k = 0; k < input.outputs(); k++) {
                         string name = input.name() + ".o" + std::to_string(k) + ".bounds_query." + func.name();
+                        if (occurrence > 0) {
+                            name += "." + std::to_string(occurrence);
+                        }
 
                         BufferBuilder builder;
                         builder.type = input.output_types()[k];
@@ -676,8 +681,15 @@ public:
 
                     Expr in_buf = Variable::make(type_of<struct halide_buffer_t *>(), name + ".buffer");
 
-                    // Copy the input buffer into a query buffer to mutate.
+                    // Copy the input buffer into a query buffer to mutate. The
+                    // same buffer may fill more than one argument slot, and the
+                    // extern stage may ask for a different region in each, so give
+                    // every slot its own query buffer.
                     string query_name = name + ".bounds_query." + func.name();
+                    int occurrence = query_occurrences[name]++;
+                    if (occurrence > 0) {
+                        query_name += "." + std::to_string(occurrence);
+                    }
 
                     Expr alloca_size = Call::make(Int(32), Call::size_of_halide_buffer_t, {}, Call::Intrinsic);
                     Expr query_buf = Call::make(type_of<struct halide_buffer_t *>(), Call::alloca,
@@ -895,14 +907,19 @@ public:
                 // Stage::define_bounds is going to compute a query
                 // halide_buffer_t per producer for bounds inference to
                 // use. We just need to extract those values.
+                map<string, int> query_occurrences;
                 for (const auto &arg : args) {
                     if (arg.is_func()) {
                         Function f(arg.func);
                         has_extern_consumer.insert(f.name());
                         string stage_name = f.name() + ".s" + std::to_string(f.updates().size());
                         Box b(f.dimensions());
+                        int occurrence = query_occurrences[f.name()]++;
                         for (int d = 0; d < f.dimensions(); d++) {
                             string buf_name = f.name() + ".o0.bounds_query." + consumer.name;
+                            if (occurrence > 0) {
+                                buf_name += "." + std::to_string(occurrence);
+                            }
                             Expr buf = Variable::make(type_of<struct halide_buffer_t *>(), buf_name);
                             Expr min = Call::make(Int(32), Call::buffer_get_min,
                                                   {buf, d}, Call::Extern);
