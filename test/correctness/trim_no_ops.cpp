@@ -1,5 +1,8 @@
 #include "Halide.h"
 
+#include <iostream>
+#include <limits>
+
 using namespace Halide;
 
 class CountConditionals : public Internal::IRMutator {
@@ -33,6 +36,40 @@ private:
         return Internal::IRMutator::visit(op);
     }
 };
+
+// An update guarded by a comparison of a parameter with a limit of its type does
+// real work when the comparison holds, so the loop over it must not be trimmed.
+template<typename T>
+bool test_type_limits() {
+    for (T limit : {std::numeric_limits<T>::min(), (T)0, std::numeric_limits<T>::max()}) {
+        for (bool use_ne : {false, true}) {
+            Var x;
+            Param<T> p;
+            p.set(limit);
+
+            Expr value = cast<float>(x) + 10.0f;
+            Expr c = Internal::make_const(type_of<T>(), limit);
+            Func f, g;
+            f(x) = use_ne ? select(p != c, 0.0f, value) : select(p == c, value, 0.0f);
+
+            RDom r(0, 4);
+            g(x) = 0.0f;
+            g(r) += f(r);
+
+            Buffer<float> out = g.realize({4});
+            for (int i = 0; i < 4; i++) {
+                float correct = i + 10.0f;
+                if (out(i) != correct) {
+                    std::cout << "Comparing " << type_of<T>() << " with " << c
+                              << (use_ne ? " using !=" : " using ==") << ": g(" << i
+                              << ") = " << out(i) << " instead of " << correct << "\n";
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}
 
 int main(int argc, char **argv) {
     printf("Running inequality condition test\n");
@@ -177,31 +214,16 @@ int main(int argc, char **argv) {
         }
     }
 
-    printf("Running unsigned parameter compared with zero test\n");
-    {
-        // The update does real work whenever the test holds, so the loop must
-        // survive loop trimming. Normalizing the unsigned comparison used to
-        // wrap around to the type's maximum, inverting it and deleting the
-        // loop.
-        Var x("x"), a("a");
-        Param<uint8_t> mode("mode");
-        mode.set(0);
-
-        Func g("g"), h("h"), acc("acc");
-        g(a) = 10.0f + a;
-        h(a) = select(mode == cast<uint8_t>(0), g(a), 0.0f);
-        acc(x) = 0.0f;
-        RDom r(0, 4);
-        acc(r) += h(r);
-
-        Buffer<float> out = acc.realize({4});
-        for (int i = 0; i < 4; i++) {
-            float correct = 10.0f + i;
-            if (out(i) != correct) {
-                printf("acc(%d) = %f instead of %f\n", i, out(i), correct);
-                return 1;
-            }
-        }
+    printf("Running comparison with type limits test\n");
+    if (!test_type_limits<uint8_t>() ||
+        !test_type_limits<uint16_t>() ||
+        !test_type_limits<uint32_t>() ||
+        !test_type_limits<uint64_t>() ||
+        !test_type_limits<int8_t>() ||
+        !test_type_limits<int16_t>() ||
+        !test_type_limits<int32_t>() ||
+        !test_type_limits<int64_t>()) {
+        return 1;
     }
 
     // Test tiled iteration on the gpu if there is support for GPU.
