@@ -272,29 +272,36 @@ Stmt add_image_checks_inner(Stmt s,
         // expand the box touched to include the results of the
         // top-level bounds query calls to those extern stages.
         if (param.defined()) {
-            // Find the extern users.
-            vector<string> extern_users;
+            // Find the query buffer of every argument slot this buffer fills.
+            // One extern stage may take it in several slots, each with its own
+            // query buffer, so name them the way BoundsInference does.
+            vector<string> query_names;
             for (const auto &func_name : order) {
                 Function f = env.find(func_name)->second;
                 if (f.has_extern_definition() &&
                     !f.extern_definition_proxy_expr().defined()) {
                     const vector<ExternFuncArgument> &args = f.extern_arguments();
+                    int occurrence = 0;
                     for (const auto &arg : args) {
                         if ((arg.image_param.defined() &&
                              arg.image_param.name() == param.name()) ||
                             (arg.buffer.defined() &&
                              arg.buffer.name() == param.name())) {
-                            extern_users.push_back(func_name);
+                            string query_name = param.name() + ".bounds_query." + func_name;
+                            if (occurrence > 0) {
+                                query_name += "." + std::to_string(occurrence);
+                            }
+                            query_names.push_back(query_name);
+                            occurrence++;
                         }
                     }
                 }
             }
 
             // Expand the box by the result of the bounds query from each.
-            for (auto &extern_user : extern_users) {
+            for (const auto &query_name : query_names) {
                 Box query_box;
-                Expr query_buf = Variable::make(type_of<struct halide_buffer_t *>(),
-                                                param.name() + ".bounds_query." + extern_user);
+                Expr query_buf = Variable::make(type_of<struct halide_buffer_t *>(), query_name);
                 for (int j = 0; j < dimensions; j++) {
                     Expr min = Call::make(Int(32), Call::buffer_get_min,
                                           {query_buf, j}, Call::Extern);

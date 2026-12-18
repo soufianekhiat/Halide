@@ -18,6 +18,56 @@ extern "C" HALIDE_EXPORT_SYMBOL int translate(halide_buffer_t *in, int dx, int d
     return 0;
 }
 
+// An extern stage that takes two inputs and translates each by a different
+// amount, so the two argument slots require different regions.
+extern "C" HALIDE_EXPORT_SYMBOL int translate_pair(halide_buffer_t *a, halide_buffer_t *b,
+                                                   halide_buffer_t *out) {
+    if (a->is_bounds_query() || b->is_bounds_query()) {
+        if (a->is_bounds_query()) {
+            a->dim[0].min = out->dim[0].min + 3;
+            a->dim[1].min = out->dim[1].min + 7;
+            a->dim[0].extent = out->dim[0].extent;
+            a->dim[1].extent = out->dim[1].extent;
+        }
+        if (b->is_bounds_query()) {
+            b->dim[0].min = out->dim[0].min + 8;
+            b->dim[1].min = out->dim[1].min + 17;
+            b->dim[0].extent = out->dim[0].extent;
+            b->dim[1].extent = out->dim[1].extent;
+        }
+    } else {
+        Halide::Runtime::Buffer<uint8_t>(*out).fill(0);
+    }
+
+    return 0;
+}
+
+// An extern stage that records the regions it was given, so a producer passed
+// in two slots can be checked against the union of what both slots asked for.
+static int slot_min[2], slot_extent[2];
+
+extern "C" HALIDE_EXPORT_SYMBOL int translate_pair_1d(halide_buffer_t *a, halide_buffer_t *b,
+                                                      halide_buffer_t *out) {
+    if (a->is_bounds_query() || b->is_bounds_query()) {
+        if (a->is_bounds_query()) {
+            a->dim[0].min = out->dim[0].min + 3;
+            a->dim[0].extent = out->dim[0].extent;
+        }
+        if (b->is_bounds_query()) {
+            b->dim[0].min = out->dim[0].min + 8;
+            b->dim[0].extent = out->dim[0].extent;
+        }
+    } else {
+        slot_min[0] = a->dim[0].min;
+        slot_extent[0] = a->dim[0].extent;
+        slot_min[1] = b->dim[0].min;
+        slot_extent[1] = b->dim[0].extent;
+        Halide::Runtime::Buffer<uint8_t>(*out).fill(0);
+    }
+
+    return 0;
+}
+
 using namespace Halide;
 
 void check(ImageParam im, int x, int w, int y, int h) {
@@ -117,6 +167,46 @@ int main(int argc, char **argv) {
         g.infer_input_bounds({W, H});
 
         check(input, 3, W + 5, 7, H + 10);
+    }
+
+    // Define a pipeline that passes one input image to the same extern stage
+    // twice, with different bounds required for each argument slot.
+    {
+        ImageParam input(UInt(8), 2);
+        Func f;
+
+        std::vector<ExternFuncArgument> args(2);
+        args[0] = input;
+        args[1] = input;
+
+        f.define_extern("translate_pair", args, UInt(8), 2);
+
+        f.infer_input_bounds({W, H});
+
+        // The required region is the union over the two slots.
+        check(input, 3, W + 5, 7, H + 10);
+    }
+
+    // Define a pipeline that passes one producer Func to the same extern stage
+    // twice, with different bounds required for each argument slot.
+    {
+        Func p("p"), f("f");
+        p(x) = cast<uint8_t>(x);
+        p.compute_root();
+
+        f.define_extern("translate_pair_1d", {p, p}, UInt(8), 1);
+        f.realize({W});
+
+        // The producer is allocated over the union of the two requests, so a
+        // stage that reads what it asked for in either slot stays in bounds.
+        for (int i = 0; i < 2; i++) {
+            if (slot_min[i] > 3 || slot_min[i] + slot_extent[i] < 8 + W) {
+                printf("Producer passed in two slots was not allocated over the union:\n"
+                       "slot %d got [%d, %d], needed [%d, %d]\n",
+                       i, slot_min[i], slot_min[i] + slot_extent[i] - 1, 3, 8 + W - 1);
+                abort();
+            }
+        }
     }
 
     printf("Success!\n");
