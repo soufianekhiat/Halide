@@ -10,6 +10,16 @@ Runs on any platform with a C++ compiler CMake can find. The benchmark
 harnesses of a batch are built as a single generated CMake project, which is
 what keeps the compiler and linker flags off this script: Threads::Threads and
 CMAKE_DL_LIBS stand in for -lpthread and -ldl.
+
+The two halves of a batch can also run apart, to spread a round of batches over
+several programs and machines:
+
+  --collect  generate and benchmark batches with the weights given by --weights,
+             without retraining. Give each task its own --samples directory, and
+             a distinct --first-batch when tasks share a program, because the
+             batch number seeds the random probes.
+  --train    retrain once on every sample found under --samples, which can hold
+             the directories of any number of --collect tasks.
 """
 
 import argparse
@@ -22,12 +32,16 @@ import shutil
 import subprocess
 import sys
 import time
+import zlib
 from pathlib import Path
 
 # Sample 0 of each batch is best-effort beam search; the others are random
 # probes biased by the cost model, with a 1% chance of acting greedily.
 BEAM_SAMPLE = {"beam_size": 32, "random_dropout": 100}
 PROBE_SAMPLE = {"beam_size": 1, "random_dropout": 1}
+
+# The trainer skips any pipeline with fewer distinct schedules than this.
+MIN_SCHEDULES = 8
 
 BENCH_TIME_RE = re.compile(r"best case of\s+(\S+)\s+sec/iter")
 
@@ -44,6 +58,18 @@ def plugin_name(autosched_bin: Path) -> Path:
             if hit:
                 return hit
     raise SystemExit(f"could not find the Adams2019 plugin under {autosched_bin}")
+
+
+def training_group(args, arg_set):
+    """The pipeline id to store in a sample.
+
+    The trainer applies one set of pipeline features to all samples sharing an
+    id, and compares their runtimes with each other. Samples must therefore
+    share an id only if they come from the same program measured the same way.
+    The id is a signed 32-bit integer in the sample file.
+    """
+    key = [args.pipeline, arg_set, args.machine_tag, args.target, args.parallelism]
+    return zlib.crc32(json.dumps(key).encode()) & 0x7fffffff
 
 
 def run(cmd, timeout, **kw):
@@ -148,7 +174,7 @@ def build_benchmarks(args, batch_dir, built):
             for (name, _, _, fname) in targets], time.monotonic() - t0
 
 
-def benchmark(args, sample_dir, fname, pipeline_id, schedule_id):
+def benchmark(args, sample_dir, fname, arg_set, schedule_id):
     """Time one sample and turn its featurization into a training sample."""
     exe = next((p for p in sample_dir.glob("bench*") if os.access(p, os.X_OK) and p.is_file()), None)
     if exe is None:
@@ -172,6 +198,7 @@ def benchmark(args, sample_dir, fname, pipeline_id, schedule_id):
     if feat is None:
         return None
     sample = feat.with_suffix(".sample")
+    pipeline_id = training_group(args, arg_set)
     conv = [str(args.autosched_bin / "featurization_to_sample"),
             str(feat), m.group(1), str(pipeline_id), str(schedule_id), str(sample)]
     if subprocess.run(conv, capture_output=True).returncode != 0:
@@ -187,7 +214,8 @@ def benchmark(args, sample_dir, fname, pipeline_id, schedule_id):
         "pipeline": args.pipeline,
         "target": args.target,
         "parallelism": args.parallelism,
-        "arg_set": pipeline_id,
+        "arg_set": arg_set,
+        "pipeline_id": pipeline_id,
         "seed": schedule_id,
         "runtime_sec_per_iter": runtime,
         "sample": str(sample),
@@ -195,39 +223,82 @@ def benchmark(args, sample_dir, fname, pipeline_id, schedule_id):
     return runtime
 
 
-def retrain(args, weights):
-    """Retrain the weights on every sample collected so far."""
-    samples = sorted(str(p) for p in args.samples.rglob("*.sample"))
-    if not samples:
-        return 0.0
+def retrain(args, weights, best_of=None):
+    """Retrain the weights on every sample collected so far.
+
+    Returns (trained, elapsed). best_of names the pipeline whose fastest schedule is
+    written out, which only makes sense if all the samples belong to it.
+    """
+    # The trainer takes one core count for all of its input.
+    by_cores, schedules = {}, {}
+    trained = False
+    for p in sorted(args.samples.rglob("*.sample")):
+        info = p.parent / "sample.json"
+        info = json.loads(info.read_text()) if info.exists() else {}
+        by_cores.setdefault(info.get("parallelism", args.parallelism), []).append(p)
+        if "pipeline_id" in info:
+            name = f"{info['pipeline']} on {info['machine']}"
+            schedules.setdefault((info["pipeline_id"], name), []).append(p)
+    for (_, name), group in sorted(schedules.items(), key=lambda g: g[0][1]):
+        if len(group) < MIN_SCHEDULES:
+            print(f"  {name}: only {len(group)} samples, the trainer ignores"
+                  f" pipelines with fewer than {MIN_SCHEDULES}")
+
     t0 = time.monotonic()
-    cmd = [str(args.autosched_bin / "adams2019_retrain_cost_model"),
-           f"--epochs={args.batch_size}", "--rates=0.0001",
-           f"--num_cores={args.parallelism}",
-           f"--initial_weights={weights}", f"--weights_out={weights}",
-           f"--best_benchmark={args.samples / f'best.{args.pipeline}.benchmark.txt'}",
-           f"--best_schedule={args.samples / f'best.{args.pipeline}.schedule.h'}"]
-    p = subprocess.run(cmd, input="\n".join(samples).encode(), capture_output=True)
-    if p.returncode != 0:
-        print("  retraining failed:", p.stderr.decode(errors="replace")[-400:])
-    return time.monotonic() - t0
+    # shortcut: core counts train one after the other, so the last one weighs
+    # most; interleave them if machines with different core counts disagree.
+    for cores, samples in sorted(by_cores.items()):
+        cmd = [str(args.autosched_bin / "adams2019_retrain_cost_model"),
+               f"--epochs={args.batch_size}", "--rates=0.0001",
+               f"--num_cores={cores}",
+               f"--initial_weights={weights}", f"--weights_out={weights}"]
+        # The trainer insists on both options, and takes an empty path as "none".
+        best = args.samples / f"best.{best_of}" if best_of else None
+        cmd += [f"--best_benchmark={f'{best}.benchmark.txt' if best else ''}",
+                f"--best_schedule={f'{best}.schedule.h' if best else ''}"]
+        p = subprocess.run(cmd, input="\n".join(map(str, samples)).encode(),
+                           capture_output=True)
+        log = p.stdout.decode(errors="replace")
+        (args.samples / f"train_log.{cores}_cores.txt").write_text(log)
+        if p.returncode != 0:
+            print("  retraining failed:", p.stderr.decode(errors="replace")[-400:])
+            return False, time.monotonic() - t0
+        losses = [line.strip() for line in log.splitlines() if line.startswith("Loss:")]
+        # The loss is an average over the pipelines used, so it is not a number
+        # when every one of them was skipped.
+        if not losses or "nan" in losses[-1].split()[1]:
+            print(f"  nothing to learn from {len(samples)} samples for {cores} cores")
+            continue
+        trained = True
+        print(f"  trained on {len(samples)} samples for {cores} cores;"
+              f" last epoch {losses[-1]}")
+    return trained, time.monotonic() - t0
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--generator", type=Path, required=True)
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--collect", action="store_true",
+                      help="collect samples without retraining")
+    mode.add_argument("--train", action="store_true",
+                      help="only retrain, on the samples already under --samples")
+    ap.add_argument("--generator", type=Path, help="required unless --train")
     ap.add_argument("--pipeline", default="demo")
     ap.add_argument("--target", default="", help="defaults to the host target minus AVX-512")
     ap.add_argument("--weights", type=Path, required=True, help="starting weights")
     ap.add_argument("--autosched-bin", type=Path, required=True,
                     help="directory holding the autoscheduler tools")
-    ap.add_argument("--halide-include", type=Path, required=True)
-    ap.add_argument("--rungen-main", type=Path, required=True, help="tools/RunGenMain.cpp")
+    ap.add_argument("--halide-include", type=Path, help="required unless --train")
+    ap.add_argument("--rungen-main", type=Path,
+                    help="tools/RunGenMain.cpp; required unless --train")
     ap.add_argument("--samples", type=Path, required=True, help="where samples accumulate")
     ap.add_argument("--generator-args", default="", help="extra generator args, space separated")
     ap.add_argument("--batch-size", type=int, default=32)
     ap.add_argument("--batches", type=int, default=1)
+    ap.add_argument("--first-batch", type=int, default=0,
+                    help="number of the first batch; defaults to following the"
+                         " ones already under --samples")
     ap.add_argument("--parallelism", type=int, default=os.cpu_count() or 8,
                     help="cores the pipeline is scheduled and benchmarked for")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 8,
@@ -239,12 +310,32 @@ def main():
                          "defaults to the hostname")
     ap.add_argument("--cmake-generator", default="", help="passed to cmake -G")
     args = ap.parse_args()
+    needed = [] if args.train else ["generator", "halide_include", "rungen_main"]
+    missing = [f"--{n.replace('_', '-')}" for n in needed if getattr(args, n) is None]
+    if missing:
+        ap.error(f"the following arguments are required: {', '.join(missing)}")
 
     # Subprocesses inherit this process's directory, but a bare relative
     # program name is not resolved against it on every platform.
     for name in ("generator", "weights", "autosched_bin", "halide_include",
                  "rungen_main", "samples"):
-        setattr(args, name, getattr(args, name).resolve())
+        if getattr(args, name) is not None:
+            setattr(args, name, getattr(args, name).resolve())
+
+    if args.train and not any(args.samples.rglob("*.sample")):
+        raise SystemExit(f"no samples under {args.samples}")
+    args.samples.mkdir(parents=True, exist_ok=True)
+    weights = args.samples / "updated.weights"
+    if args.collect:
+        weights = args.weights
+        print(f"collecting with weights {weights}")
+    elif not weights.exists():
+        shutil.copyfile(args.weights, weights)
+        print(f"copied starting weights from {args.weights}")
+    else:
+        print(f"continuing from existing weights {weights}")
+    if args.train:
+        return 0 if retrain(args, weights)[0] else 1
 
     if not args.target:
         host = subprocess.run(
@@ -256,20 +347,15 @@ def main():
     print(f"plugin:          {args.plugin}")
     print(f"parallelism:     {args.parallelism} cores, {args.jobs} build jobs")
 
-    args.samples.mkdir(parents=True, exist_ok=True)
-    weights = args.samples / "updated.weights"
-    if not weights.exists():
-        shutil.copyfile(args.weights, weights)
-        print(f"copied starting weights from {args.weights}")
-    else:
-        print(f"continuing from existing weights {weights}")
-
     # Don't clobber samples from an earlier run.
-    first = max((int(p.name.split("_")[1]) for p in args.samples.glob("batch_*_*")
-                 if p.is_dir()), default=0)
+    last = max((int(p.name.split("_")[1]) for p in args.samples.glob("batch_*_*")
+                if p.is_dir()), default=0)
+    first = args.first_batch or last + 1
+    if first <= last:
+        ap.error(f"--first-batch {first}: {args.samples} already holds batch {last}")
     arg_sets = args.generator_args.split(" ") if args.generator_args else [""]
 
-    for batch_id in range(first + 1, first + 1 + args.batches):
+    for batch_id in range(first, first + args.batches):
         for set_idx, arg_set in enumerate(arg_sets):
             batch_dir = args.samples / f"batch_{batch_id}_{set_idx}"
             batch_dir.mkdir(parents=True, exist_ok=True)
@@ -305,12 +391,12 @@ def main():
             # label every later sample with an earlier sample's seed.
             seeds = {sample_dir: seed for (sample_dir, _, seed) in names}
             for sample_dir, fname in benches:
-                if benchmark(args, sample_dir, fname, set_idx,
+                if benchmark(args, sample_dir, fname, arg_set,
                              seeds[sample_dir]) is not None:
                     measured += 1
             t_bench = time.monotonic() - t0
 
-            t_train = retrain(args, weights)
+            t_train = 0.0 if args.collect else retrain(args, weights, args.pipeline)[1]
             timings = {"batch": batch_id, "arg_set": set_idx,
                        "generated": len(built), "measured": measured,
                        "timed_out": timed_out,
