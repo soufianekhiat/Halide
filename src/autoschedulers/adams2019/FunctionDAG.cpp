@@ -921,6 +921,9 @@ FunctionDAG::FunctionDAG(const vector<Function> &outputs, const Target &target) 
 
             stage.index = s;
 
+            // The estimates are about to replace the parameters, so keep the
+            // original Exprs to find out which bounds depend on a parameter.
+            const auto exprs_with_params = exprs;
             exprs = apply_param_estimates(exprs);
 
             // For this stage scope we want symbolic bounds for the rvars
@@ -933,6 +936,7 @@ FunctionDAG::FunctionDAG(const vector<Function> &outputs, const Target &target) 
             node.is_boundary_condition = node.is_pointwise && starts_with(node.func.name(), "repeat_edge");
 
             auto boxes = boxes_required(exprs, stage_scope_with_symbolic_rvar_bounds, func_value_bounds);
+            auto boxes_with_params = boxes_required(exprs_with_params, stage_scope_with_symbolic_rvar_bounds, func_value_bounds);
             for (auto &p : boxes) {
                 auto it = env.find(p.first);
                 if (it != env.end() && p.first != consumer.name()) {
@@ -942,17 +946,24 @@ FunctionDAG::FunctionDAG(const vector<Function> &outputs, const Target &target) 
                     edge.producer = node_map.at(env[p.first]);
                     edge.all_bounds_affine = true;
 
-                    for (Interval &in : p.second.bounds) {
+                    const Box &box_with_params = boxes_with_params[p.first];
+                    for (size_t j = 0; j < p.second.size(); j++) {
+                        const Interval &in = p.second[j];
                         // Whenever a relationship is unbounded, we must inline
                         internal_assert(in.is_bounded())
                             << "Unbounded producer->consumer relationship: "
                             << edge.producer->func.name() << " -> " << edge.consumer->name << "\n";
-                        bool min_dependent = depends_on_estimate(in.min);
-                        bool max_dependent = depends_on_estimate(in.max);
+                        // Only the extent matters. Bounds that are merely
+                        // shifted by a parameter still have a constant extent.
+                        bool dependent = true;
+                        if (j < box_with_params.size() && box_with_params[j].is_bounded()) {
+                            const Interval &orig = box_with_params[j];
+                            dependent = depends_on_estimate(simplify(orig.max - orig.min));
+                        }
                         Expr min_value = simplify(apply_param_estimates(in.min));
                         Expr max_value = simplify(apply_param_estimates(in.max));
-                        Edge::BoundInfo min(min_value, *edge.consumer, min_dependent);
-                        Edge::BoundInfo max(max_value, *edge.consumer, max_dependent);
+                        Edge::BoundInfo min(min_value, *edge.consumer, dependent);
+                        Edge::BoundInfo max(max_value, *edge.consumer, dependent);
                         edge.bounds.emplace_back(std::move(min), std::move(max));
                         edge.all_bounds_affine &= edge.bounds.back().first.affine;
                         edge.all_bounds_affine &= edge.bounds.back().second.affine;

@@ -108,9 +108,12 @@ def make_featurization(args, weights, sample_dir, seed, fname, extra_args):
         f"autoscheduler.weights_path={weights}",
     ]
     cmd += [a for a in extra_args if a]
+    # The search can unroll a loop whose extent lowering cannot prove constant.
+    # Run it as a serial loop then: the schedule is still worth measuring.
+    env = dict(os.environ, HL_PERMIT_FAILED_UNROLL="1")
     with open(sample_dir / "compile_log.txt", "wb") as log:
         ok, secs, timed_out = run(cmd, args.compile_timeout, stdout=log,
-                                  stderr=subprocess.STDOUT)
+                                  stderr=subprocess.STDOUT, env=env)
     if timed_out:
         print(f"  codegen hit the {args.compile_timeout:g}s timeout for {sample_dir};"
               f" raise --compile-timeout to keep this sample")

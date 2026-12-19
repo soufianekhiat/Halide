@@ -162,12 +162,43 @@ void test_matmul(const Target &target) {
               << "\n\nwithout_extern:\n " << without_extern.str() << "\n";
 }
 
+// Loops over a constant extent can be unrolled, so an extent that is only constant
+// once a parameter is replaced by its estimate must not be reported as constant.
+void test_param_dependent_extent(const Target &target) {
+    Var x("x"), k("k");
+    Param<int> p("p");
+    p.set_estimate(8);
+
+    auto has_constant_extent = [&](const Expr &first, const Expr &last) {
+        Func f("f"), g("g");
+        f(x, k) = cast<float>(x + k);
+        g(x) = f(x, first) + f(x, last);
+        g.set_estimate(x, 0, 1000);
+
+        Halide::Internal::Autoscheduler::FunctionDAG d({g.function()}, target);
+        internal_assert(d.edges.size() == 1);
+        Halide::Internal::Autoscheduler::Span loop(0, 0, true), required[2];
+        for (auto &r : required) {
+            r = Halide::Internal::Autoscheduler::Span::empty_span();
+        }
+        d.edges[0].expand_footprint(&loop, required);
+        internal_assert(required[0].constant_extent());
+        return required[1].constant_extent();
+    };
+
+    internal_assert(has_constant_extent(0, 3));
+    internal_assert(!has_constant_extent(0, p - 1));
+    // A parameter that moves both ends leaves the extent alone.
+    internal_assert(has_constant_extent(p, p + 3));
+}
+
 int main(int argc, char **argv) {
     // Use a fixed target for the analysis to get consistent results from this test.
     Target target("x86-64-linux-sse41-avx-avx2");
 
     test_coeff_wise(target);
     test_matmul(target);
+    test_param_dependent_extent(target);
 
     std::cout << "Success!\n";
     return 0;
