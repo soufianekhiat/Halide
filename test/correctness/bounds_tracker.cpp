@@ -149,6 +149,17 @@ bool test_relevant_facts() {
     return ok;
 }
 
+// The result of simplify_with_context() can contain the enclosing lets, and
+// must still be usable in another query.
+bool test_query_in_context() {
+    BoundsTracker tracker;
+    Expr p = var("p"), b = var("b");
+    auto let = tracker.push_let("b", max(p / 3, var("q") * p));
+    Expr e = tracker.simplify_with_context(clamp(b * (b + 1), 0, 3));
+    return check(is_range(tracker.find_constant_bounds(e), 0, 3),
+                 "an expression that already contains an enclosing let is bounded");
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -160,6 +171,7 @@ int main(int argc, char **argv) {
     ok &= test_tighten_bounded_result();
     ok &= test_interval();
     ok &= test_relevant_facts();
+    ok &= test_query_in_context();
     if (!ok) {
         return 1;
     }
