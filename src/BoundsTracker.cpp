@@ -15,9 +15,15 @@ namespace Internal {
 
 namespace {
 
-/** Every name an Expr refers to, whether as a variable or as a buffer. */
+/** Every name an Expr refers to, whether as a variable or as a buffer, and
+ * every name it binds with a Let. */
 class CollectUsedNames : public IRGraphVisitor {
     using IRGraphVisitor::visit;
+
+    void visit(const Let *op) override {
+        bound.insert(op->name);
+        IRGraphVisitor::visit(op);
+    }
 
     void visit(const Variable *op) override {
         names->insert(op->name);
@@ -35,6 +41,7 @@ class CollectUsedNames : public IRGraphVisitor {
 
 public:
     std::set<std::string> *names;
+    std::set<std::string> bound;
 
     explicit CollectUsedNames(std::set<std::string> *names)
         : names(names) {
@@ -222,8 +229,11 @@ Expr BoundsTracker::wrap_in_used_lets(const Expr &e) const {
     e.accept(&collect);
     Expr result = e;
     // Innermost first, so a let's value can pull in the outer lets it uses.
+    // Skip a let that is already inside the result, e.g. because e came from
+    // simplify_with_context(): simplify() rejects nested lets of the same name.
     for (const Entry &entry : reverse_view(entries)) {
-        if (entry.kind == Kind::Let && used.count(entry.name) && entry_is_pure(entry)) {
+        if (entry.kind == Kind::Let && used.count(entry.name) &&
+            !collect.bound.count(entry.name) && entry_is_pure(entry)) {
             entry.lo.accept(&collect);
             result = Let::make(entry.name, entry.lo, result);
         }
