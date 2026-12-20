@@ -17,6 +17,7 @@
 #include "RealizationOrder.h"
 #include "Simplify.h"
 #include "Solve.h"
+#include "StrictifyFloat.h"
 #include "Substitute.h"
 
 namespace Halide {
@@ -180,6 +181,9 @@ private:
     bool is_self_referencing_phase;
     // Is the current function update a non overwriting scan?
     bool is_current_non_overwriting_scan;
+    // Are we propagating through a strict_float intrinsic? If so, accumulate()
+    // makes the adjoints it receives strict.
+    bool in_strict_float = false;
     // A temporary flag for checking the derivatives
     // to self reference of a Halide function is 1 or not
     // Used in forward overwrite detection phase
@@ -802,11 +806,16 @@ void ReverseAccumulationVisitor::accumulate(const Expr &stub, Expr adjoint) {
         }
     }
 
-    if (expr_adjoints.find(stub_ptr) == expr_adjoints.end()) {
-        expr_adjoints[stub_ptr] = adjoint;
-    } else {
-        expr_adjoints[stub_ptr] = expr_adjoints[stub_ptr] + adjoint;
+    auto it = expr_adjoints.find(stub_ptr);
+    if (it != expr_adjoints.end()) {
+        adjoint = it->second + adjoint;
     }
+    if (in_strict_float) {
+        // Simplify first: strict arithmetic never folds x * 0, which would leave
+        // dead terms that turn into NaN wherever x is infinite.
+        adjoint = strictify_float(simplify(adjoint));
+    }
+    expr_adjoints[stub_ptr] = adjoint;
 }
 
 void ReverseAccumulationVisitor::visit(const IntImm *op) {
@@ -1171,6 +1180,26 @@ void ReverseAccumulationVisitor::visit(const Call *op) {
             accumulate(op->args[0], adjoint * (make_one(op->type) - op->args[2]));
             accumulate(op->args[1], adjoint * op->args[2]);
             accumulate(op->args[2], adjoint * (op->args[1] - op->args[0]));
+        } else if (op->is_intrinsic(Call::strict_fma)) {
+            // d/da a * b + c = b, d/db = a, d/dc = 1
+            ScopedValue<bool> strict(in_strict_float, true);
+            accumulate(op->args[0], adjoint * op->args[1]);
+            accumulate(op->args[1], adjoint * op->args[0]);
+            accumulate(op->args[2], adjoint);
+        } else if (op->is_strict_float_intrinsic()) {
+            ScopedValue<bool> strict(in_strict_float, true);
+            Expr plain = unstrictify_float(op);
+            if (plain.same_as(op->args[0])) {
+                // A cast to the same type.
+                accumulate(op->args[0], adjoint);
+            } else {
+                // Propagate through the equivalent plain node, which has the same
+                // operands. It is a temporary, so drop its entry before its
+                // address can be reused.
+                expr_adjoints[plain.get()] = adjoint;
+                plain.accept(this);
+                expr_adjoints.erase(plain.get());
+            }
         } else if (Call::as_tag(op)) {
             accumulate(op->args[0], adjoint);
         } else if (op->is_intrinsic(Call::return_second)) {
