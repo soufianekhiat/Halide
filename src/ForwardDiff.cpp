@@ -48,6 +48,7 @@
 #include "IROperator.h"
 #include "RealizationOrder.h"
 #include "Simplify.h"
+#include "StrictifyFloat.h"
 
 #include <map>
 #include <set>
@@ -117,6 +118,10 @@ struct ForwardDiffContext {
     // When diff_expr encounters a Variable whose name matches this string,
     // it returns make_one(type) instead of make_zero(type).
     string partial_var;
+
+    // True while differentiating the operands of a strict_float intrinsic. The
+    // outermost one makes the whole tangent strict, so nested ones need not.
+    bool in_strict_float = false;
 };
 
 // Forward declaration so diff_call can call diff_expr for sub-expressions.
@@ -250,6 +255,15 @@ Expr diff_call(const Call *op, ForwardDiffContext &ctx,
             Expr db = diff_expr(b, ctx, partial_cache);
             Expr dw = diff_expr(w, ctx, partial_cache);
             return da * (make_one(op->type) - w) + db * w + (b - a) * dw;
+        } else if (op->is_strict_float_intrinsic()) {
+            // Same rule as the plain operation, evaluated strictly. Simplify
+            // first: strict arithmetic never folds x * 0, which would leave dead
+            // terms that turn into NaN wherever x is infinite.
+            if (ctx.in_strict_float) {
+                return diff_expr(unstrictify_float(op), ctx, partial_cache);
+            }
+            ScopedValue<bool> strict(ctx.in_strict_float, true);
+            return strictify_float(simplify(diff_expr(unstrictify_float(op), ctx, partial_cache)));
         } else if (Call::as_tag(op) != nullptr) {
             // likely() / likely_if_innermost() are purely hint annotations;
             // they pass their single argument through unchanged.

@@ -2,6 +2,9 @@
 
 #include <cmath>
 #include <cstdio>
+#include <functional>
+#include <string>
+#include <vector>
 
 using namespace Halide;
 
@@ -1581,6 +1584,177 @@ static bool test_let_expression() {
     return true;
 }
 
+// Test 34: strict_float intrinsics
+// Each strict_* intrinsic differentiates like the plain operation, in both
+// directions. Checked against central finite differences in double precision.
+static bool test_strict_float() {
+    struct Case {
+        const char *name;
+        std::function<Expr(Expr)> f;
+    };
+    const std::vector<Case> cases = {
+        {"add", [](Expr x) { return strict_float(x + 1.0f) - 1.0f; }},
+        {"sub", [](Expr x) { return strict_float(2.0f - x); }},
+        {"mul", [](Expr x) { return strict_float(x * x); }},
+        {"div", [](Expr x) { return strict_float(1.0f / (x + 3.0f)); }},
+        {"div_num", [](Expr x) { return strict_float(x / (x + 3.0f)); }},
+        {"min", [](Expr x) { return strict_float(min(x * x, 1.5f * x)); }},
+        {"max", [](Expr x) { return strict_float(max(x * x, 1.5f * x)); }},
+        {"fma", [](Expr x) { return fma(x * 2.0f, x + 1.0f, x); }},
+        {"lt", [](Expr x) { return strict_float(select(x < 1.1f, x * x, 3.0f * x)); }},
+        {"le", [](Expr x) { return strict_float(select(x <= 1.1f, x * x, 3.0f * x)); }},
+        {"eq", [](Expr x) { return strict_float(select(x == 1.0f, 2.0f * x, x * x)); }},
+        {"cast", [](Expr x) { return strict_float(cast<double>(cast<float>(x) * 2.0f)); }},
+        {"extern", [](Expr x) { return strict_float(sin(x * 2.0f) * exp(x)); }},
+        {"chain", [](Expr x) { return x * strict_float((x + 1.0f) * (x - 2.0f)) / 3.0f; }},
+        {"log1p", [](Expr x) {
+             Expr u = strict_float(x + 1.0f);
+             Expr d = strict_float(u - 1.0f);
+             return select(d == 0.0f, x, log(u) * x / d);
+         }},
+    };
+
+    const int W = 8;
+    const double h = 1e-5;
+    auto at = [](int i) { return 0.23 + 0.31 * i; };
+
+    for (const Case &c : cases) {
+        Var x("x");
+        Buffer<double> in(W), in_lo(W), in_hi(W);
+        for (int i = 0; i < W; i++) {
+            in(i) = at(i);
+            in_lo(i) = at(i) - h;
+            in_hi(i) = at(i) + h;
+        }
+        Func f("f_strict"), f_lo("f_strict_lo"), f_hi("f_strict_hi"), one("one");
+        f(x) = c.f(in(x));
+        f_lo(x) = c.f(in_lo(x));
+        f_hi(x) = c.f(in_hi(x));
+        one(x) = cast<double>(1);
+
+        Buffer<double> lo = f_lo.realize({W}), hi = f_hi.realize({W});
+        Buffer<double> jvp = propagate_tangents(f, in, one).realize({W});
+
+        RDom r(0, W);
+        Func loss("loss_strict");
+        loss() += f(r);
+        Buffer<double> vjp = propagate_adjoints(loss)(in).realize({W});
+
+        // The cast case passes through single precision.
+        const double tol = std::string(c.name) == "cast" ? 2e-2 : 1e-6;
+        for (int i = 0; i < W; i++) {
+            const double fd = (hi(i) - lo(i)) / (2 * h);
+            if (!(std::abs(jvp(i) - fd) < tol) || !(std::abs(vjp(i) - fd) < tol)) {
+                printf("FAIL test_strict_float %s at %d: tangent %g adjoint %g finite difference %g\n",
+                       c.name, i, jvp(i), vjp(i), fd);
+                return false;
+            }
+        }
+    }
+    printf("test_strict_float: OK\n");
+    return true;
+}
+
+// Test 35: terms that do not depend on the parameter must vanish from a strict
+// derivative. A leftover 0 * exp(x) is NaN where exp(x) overflows.
+static bool test_strict_float_zero_terms() {
+    Param<float> p;
+    p.set(2.0f);
+    Var x;
+    Func f("f_strict_zero");
+    f(x) = strict_float(p + p * 0.5f + exp(cast<float>(x) * 100.0f));
+    Buffer<float> got = propagate_tangents(f, p).realize({3});
+    for (int xx = 0; xx < 3; xx++) {
+        if (got(xx) != 1.5f) {
+            printf("FAIL test_strict_float_zero_terms at %d: got %g expected 1.5\n", xx, got(xx));
+            return false;
+        }
+    }
+    printf("test_strict_float_zero_terms: OK\n");
+    return true;
+}
+
+// Test 36: the derivative of strict arithmetic is strict, and that of plain
+// arithmetic is not.
+static bool test_strict_float_stays_strict() {
+    for (bool strict : {false, true}) {
+        Var x;
+        Buffer<float> in(4);
+        in.fill(2.0f);
+        Func f("f_strictness"), one("one"), loss("loss_strictness");
+        Expr v = in(x)*in(x) / (in(x) + 3.0f);
+        f(x) = strict ? strict_float(v) : v;
+        one(x) = 1.0f;
+        RDom r(0, 4);
+        loss() += f(r);
+
+        Func jvp = propagate_tangents(f, in, one);
+        Derivative d = propagate_adjoints(loss);
+
+        int plain_ops = 0, strict_ops = 0;
+        auto count = [&](const Expr &e) {
+            Internal::visit_with(
+                e,
+                [&](auto *self, const Internal::Mul *op) {
+                    plain_ops += op->type.is_float();
+                    self->visit_base(op);
+                },
+                [&](auto *self, const Internal::Div *op) {
+                    plain_ops += op->type.is_float();
+                    self->visit_base(op);
+                },
+                [&](auto *self, const Internal::Call *op) {
+                    strict_ops += op->is_strict_float_intrinsic();
+                    self->visit_base(op);
+                });
+        };
+        count(jvp.value());
+        const bool jvp_ok = strict ? (plain_ops == 0 && strict_ops > 0) : (plain_ops > 0 && strict_ops == 0);
+        plain_ops = strict_ops = 0;
+        Func vjp = d(in);
+        count(vjp.value());
+        for (int i = 0; i < vjp.num_update_definitions(); i++) {
+            for (const Expr &e : vjp.update_values(i).as_vector()) {
+                count(e);
+            }
+        }
+        const bool vjp_ok = strict ? (plain_ops == 0 && strict_ops > 0) : (plain_ops > 0 && strict_ops == 0);
+        if (!jvp_ok || !vjp_ok) {
+            printf("FAIL test_strict_float_stays_strict (strict %d): tangent %d adjoint %d\n",
+                   strict, jvp_ok, vjp_ok);
+            return false;
+        }
+    }
+    printf("test_strict_float_stays_strict: OK\n");
+    return true;
+}
+
+// Test 37: Target::StrictFloat makes arithmetic strict during lowering, after
+// the derivative Funcs are built, so it must not change which terms they have.
+static bool test_strict_float_target() {
+    Param<float> p;
+    p.set(2.0f);
+    Var x;
+    Func f("f_strict_target"), g("g_strict_target");
+    g(x) = p * cast<float>(x) + 1.0f;
+    f(x) = g(x) * g(x) / (p + 1.0f);
+    Func df = propagate_tangents(f, p);
+    Target t = get_jit_target_from_environment();
+    Buffer<float> plain = df.realize({8}, t);
+    Buffer<float> strict = df.realize({8}, t.with_feature(Target::StrictFloat));
+    for (int xx = 1; xx < 8; xx++) {
+        const float gx = 2.0f * xx + 1.0f;
+        const float want = (2 * gx * xx * 3.0f - gx * gx) / 9.0f;
+        if (std::abs(plain(xx) - want) > 1e-4f || std::abs(strict(xx) - want) > 1e-4f) {
+            printf("FAIL test_strict_float_target at %d: plain %g strict %g expected %g\n",
+                   xx, plain(xx), strict(xx), want);
+            return false;
+        }
+    }
+    printf("test_strict_float_target: OK\n");
+    return true;
+}
+
 int main(int argc, char **argv) {
     bool ok = true;
 #define RUN(t) do { printf("--- " #t " ---\n"); fflush(stdout); ok &= t(); } while(0)
@@ -1620,6 +1794,10 @@ int main(int argc, char **argv) {
     RUN(test_round_trunc_zero_tangent);
     RUN(test_let_expression);
     RUN(test_branch_tangent);
+    RUN(test_strict_float);
+    RUN(test_strict_float_zero_terms);
+    RUN(test_strict_float_stays_strict);
+    RUN(test_strict_float_target);
 #undef RUN
 
     if (ok) {
