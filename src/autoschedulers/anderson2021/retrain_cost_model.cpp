@@ -203,7 +203,7 @@ size_t load_samples(map<int, PipelineSample> &training_set, map<int, PipelineSam
             std::cout << "Skipping file: " << s << "\n";
             continue;
         }
-        std::ifstream file(s);
+        std::ifstream file(s, std::ios::binary);
         file.read((char *)(scratch.data()), scratch.size() * sizeof(float));
         const size_t floats_read = file.gcount() / sizeof(float);
         const size_t num_features = floats_read - 3;
