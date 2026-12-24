@@ -65,9 +65,10 @@ struct State {
     // Performs some pruning to decide if this state is worth queuing in
     // the cost_model. If it is, calls `cost_model->enqueue` and returns true,
     // otherwise sets `cost` equal to a large value and returns false.
+    // With prune false, only the memory limit can reject the state.
     bool calculate_cost(const FunctionDAG &dag, const Adams2019Params &params,
                         CostModel *cost_model, const CachingOptions &cache_options,
-                        int verbosity = 99);
+                        int verbosity = 99, bool prune = true);
 
     // Make a child copy of this state. The loop nest is const (we
     // make mutated copies of it, rather than mutating it), so we can

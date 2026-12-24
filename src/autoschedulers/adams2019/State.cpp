@@ -125,7 +125,7 @@ void State::save_featurization(const FunctionDAG &dag, const Adams2019Params &pa
 
 bool State::calculate_cost(const FunctionDAG &dag, const Adams2019Params &params,
                            CostModel *cost_model, const CachingOptions &cache_options,
-                           int verbosity) {
+                           int verbosity, bool prune) {
     StageMap<ScheduleFeatures> features;
     compute_featurization(dag, params, &features, cache_options);
 
@@ -143,7 +143,7 @@ bool State::calculate_cost(const FunctionDAG &dag, const Adams2019Params &params
     internal_assert(cost_model) << "calculate_cost received nullptr for cost_model\n";
 
     // Perform some addition pruning before burdening the cost model with silly states
-    for (auto it = features.begin(); it != features.end(); it++) {
+    for (auto it = features.begin(); prune && it != features.end(); it++) {
         if (!it.key()->node->is_wrapper) {  // It's OK to repeatedly stage data
             auto &feat = it.value();
             if (feat.points_computed_total + feat.inlined_calls > 8 * feat.points_computed_minimum) {
@@ -154,7 +154,7 @@ bool State::calculate_cost(const FunctionDAG &dag, const Adams2019Params &params
     }
 
     // Avoid code size explosion from recursive inlining.
-    if (root->max_inlined_calls() >= 256) {
+    if (prune && root->max_inlined_calls() >= 256) {
         cost = 1e50;
         return false;
     }
@@ -344,16 +344,23 @@ void State::generate_children(const FunctionDAG &dag,
             }
         }
 
-        // 2) Realize it somewhere
-        for (int vector_dim : vector_dims) {
-            auto tile_options = root->compute_in_tiles(node, nullptr, params, vector_dim, false);
-            for (IntrusivePtr<const LoopNest> &n : tile_options) {
-                auto child = make_child();
-                child->root = std::move(n);
-                child->num_decisions_made++;
-                if (child->calculate_cost(dag, params, cost_model, cache->options)) {
-                    num_children++;
-                    accept_child(std::move(child));
+        // 2) Realize it somewhere. If pruning rejects every option,
+        // inlining included, keep the options anyway, so that a state
+        // reached by earlier choices always has a way forward.
+        for (bool prune : {true, false}) {
+            if (!prune && num_children > 0) {
+                break;
+            }
+            for (int vector_dim : vector_dims) {
+                auto tile_options = root->compute_in_tiles(node, nullptr, params, vector_dim, false);
+                for (IntrusivePtr<const LoopNest> &n : tile_options) {
+                    auto child = make_child();
+                    child->root = std::move(n);
+                    child->num_decisions_made++;
+                    if (child->calculate_cost(dag, params, cost_model, cache->options, 99, prune)) {
+                        num_children++;
+                        accept_child(std::move(child));
+                    }
                 }
             }
         }
@@ -515,6 +522,14 @@ void State::generate_children(const FunctionDAG &dag,
                     // Will early return if block caching is not enabled.
                     cache->memoize_blocks(node, new_root);
                 }
+            }
+
+            // If pruning rejected every option, don't parallelize.
+            if (num_children == 0) {
+                num_children++;
+                auto child = make_child();
+                child->num_decisions_made++;
+                accept_child(std::move(child));
             }
         }
     }
