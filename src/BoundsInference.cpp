@@ -152,7 +152,10 @@ bool is_fused_with_others(const vector<vector<Function>> &fused_groups,
                           const Function &producing_func, int producing_stage_index,
                           const string &consumer_name, int consumer_stage,
                           string var) {
-    if (producing_func.has_extern_definition()) {
+    // A loop that produces no stage (such as the root loop) is not fused
+    // with anything.
+    if (!producing_func.get_contents().defined() ||
+        producing_func.has_extern_definition()) {
         return false;
     }
 
