@@ -1042,30 +1042,18 @@ class SolveForInterval : public IRVisitor {
         }
     }
 
-    // Integer types narrower than 32 bits, and all unsigned types, wrap around
-    // on overflow.
-    static bool can_wrap(const Type &t) {
-        return t.is_uint() || (t.is_int() && t.bits() < 32);
-    }
-
+    // a < b is only the same as a <= b - 1 for integers that can't wrap. For
+    // other integer types b - 1 wraps if b is the least value, and for floats
+    // there are values between b - 1 and b.
     void visit(const LT *lt) override {
-        // Normalize to le. If b is the least value of a type that wraps, b - 1
-        // is the greatest one, and the rewritten condition is always true
-        // instead of always false. Exclude that value of b explicitly.
-        Expr cond = lt->a <= (lt->b - 1);
-        if (Type t = lt->b.type(); can_wrap(t)) {
-            cond = (lt->b >= t.min() + 1) && cond;
-        }
+        // Normalize to le or ge
+        Expr cond = no_overflow_int(lt->b.type()) ? lt->a <= (lt->b - 1) : !(lt->a >= lt->b);
         cond.accept(this);
     }
 
     void visit(const GT *gt) override {
-        // Normalize to ge. As above, exclude the value of b for which b + 1
-        // wraps.
-        Expr cond = gt->a >= (gt->b + 1);
-        if (Type t = gt->b.type(); can_wrap(t)) {
-            cond = (gt->b <= t.max() - 1) && cond;
-        }
+        // Normalize to ge or le
+        Expr cond = no_overflow_int(gt->b.type()) ? gt->a >= (gt->b + 1) : !(gt->a <= gt->b);
         cond.accept(this);
     }
 
