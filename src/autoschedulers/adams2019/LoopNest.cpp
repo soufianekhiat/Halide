@@ -1496,6 +1496,21 @@ vector<IntrusivePtr<const LoopNest>> LoopNest::compute_in_tiles(const FunctionDA
         }
 
         for (auto t : tilings) {
+            if (stage->rvar_order_is_fixed) {
+                // Tiling an impure RVar places it outside any impure RVar
+                // that still has iterations left in the inner loop.
+                bool rvar_in_inner_loop = false, reorders_rvars = false;
+                for (size_t i = size.size(); i > 0; i--) {
+                    if (!stage->loop[i - 1].pure) {
+                        reorders_rvars |= rvar_in_inner_loop && t[i - 1] > 1;
+                        rvar_in_inner_loop |= t[i - 1] < size[i - 1];
+                    }
+                }
+                if (reorders_rvars) {
+                    continue;
+                }
+            }
+
             if (parallel) {
                 const auto &l = stage->loop;
                 // More pruning. Skip root-level tilings that

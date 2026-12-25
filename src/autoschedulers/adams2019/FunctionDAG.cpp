@@ -1,5 +1,6 @@
 #include "FunctionDAG.h"
 
+#include <algorithm>
 #include <memory>
 
 #include "ASLog.h"
@@ -771,6 +772,12 @@ FunctionDAG::FunctionDAG(const vector<Function> &outputs, const Target &target) 
 
                 stage.loop_nest_all_common_cases &= (l.bounds_are_constant || l.equals_region_computed);
                 stage.loop.emplace_back(std::move(l));
+            }
+
+            const auto impure = [](const Node::Loop &l) { return !l.pure; };
+            if (std::count_if(stage.loop.begin(), stage.loop.end(), impure) > 1) {
+                const auto op = prove_associativity(consumer.name(), def.args(), def.values());
+                stage.rvar_order_is_fixed = !(op.associative() && op.commutative());
             }
 
             // Bundle all expressions associated with the definition into a single dummy call node

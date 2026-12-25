@@ -903,6 +903,42 @@ int main(int argc, char **argv) {
         }
     }
 
+    // An update that isn't associative, over two RVars. Scheduling it fails if the
+    // search swaps the RVars, which depends on the options that dropout leaves.
+    for (int seed = 0; seed < 100; seed++) {
+        constexpr int num_layers = 6;
+        std::vector<ImageParam> layers;
+        std::vector<Expr> values;
+        for (int i = 0; i < num_layers; i++) {
+            layers.emplace_back(UInt(8), 2);
+            layers[i].set_estimates({{0, 1536}, {0, 2560}});
+            values.push_back(layers[i](x, y));
+        }
+
+        Var c("c"), k("k");
+        Func layer("layer"), blended("blended"), output("output");
+        layer(x, y, k) = mux(k, values);
+
+        blended(x, y) = cast<uint16_t>(values[0]);
+        RDom r(0, 5, 0, num_layers - 1);
+        Expr a = blended(x, y), b = cast<uint16_t>(layer(x, y, r.y + 1));
+        blended(x, y) = mux(r.x, {a + b, a - b, a * b, b - a, a * 3 + b});
+
+        output(x, y, c) = cast<uint8_t>(blended(x, y) >> 8);
+        output.set_estimates({{0, 1536}, {0, 2560}, {0, 4}});
+
+        AutoschedulerParams params(
+            "Adams2019",
+            {
+                {"parallelism", "8"},
+                {"random_dropout", "1"},
+                {"random_dropout_seed", std::to_string(seed)},
+                {"weights_path", weights_path},
+                {"beam_size", "1"},
+            });
+        Pipeline(output).apply_autoscheduler(target, params);
+    }
+
     std::cout << "Success!\n";
     return 0;
 }

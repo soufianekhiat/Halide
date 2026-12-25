@@ -456,6 +456,11 @@ struct FunctionDAG {
             vector<Loop> loop;
             bool loop_nest_all_common_cases = false;
 
+            // Whether the impure RVars must stay in the order they have in
+            // loop, because the update isn't known to be associative and
+            // commutative.
+            bool rvar_order_is_fixed = false;
+
             // The vectorization width that will be used for
             // compute. Corresponds to the natural width for the
             // narrowest type used.
