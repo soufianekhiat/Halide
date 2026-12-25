@@ -289,7 +289,7 @@ public:
         Expr working_set_at_production = schedule_features(n, idx++, w);
         Expr working_set_at_realization = schedule_features(n, idx++, w);
         Expr working_set_at_root = schedule_features(n, idx++, w);
-        assert(idx == head2_w);
+        assert(idx == num_schedule_features);
 
         // Count up the number of things computed, applying a
         // different cost to vectors and scalars, and a different cost

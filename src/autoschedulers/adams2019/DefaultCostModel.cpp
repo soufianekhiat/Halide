@@ -82,6 +82,11 @@ void DefaultCostModel::set_pipeline_features(const Internal::Autoscheduler::Func
     pipeline_feat_queue = pipeline_features;
     internal_assert(params.parallelism > 0);
     num_cores = params.parallelism;
+    const int m[num_machine_features] = {params.vector_bytes, params.parallelism, params.cores,
+                                         params.l2_cache_kb, params.l3_cache_kb, params.clock_mhz};
+    for (int i = 0; i < num_machine_features; i++) {
+        machine_features[i] = (float)m[i];
+    }
 }
 
 void DefaultCostModel::set_pipeline_features(const Runtime::Buffer<float> &pipeline_feats, int n) {
@@ -131,6 +136,9 @@ void DefaultCostModel::enqueue(const Internal::Autoscheduler::FunctionDAG &dag,
             const auto &feat = schedule_feats.get(&s);
             for (size_t i = 0; i < ScheduleFeatures::num_features(); i++) {
                 schedule_features(i, stage) = feat[i];
+            }
+            for (int i = 0; i < num_machine_features; i++) {
+                schedule_features(num_schedule_features + i, stage) = machine_features[i];
             }
             stage += 1;
         }

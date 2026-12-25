@@ -19,6 +19,7 @@ private:
     Runtime::Buffer<float> schedule_feat_queue, pipeline_feat_queue, costs;
     Runtime::Buffer<double *> cost_ptrs;
     int cursor, num_stages, num_cores;
+    float machine_features[num_machine_features] = {};
 
     const std::string weights_in_path, weights_out_path;
     const bool randomize_weights;

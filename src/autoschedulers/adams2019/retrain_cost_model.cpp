@@ -160,6 +160,29 @@ string leaf(const string &path) {
 }
 
 // Load all the samples, reading filenames from stdin
+// The machine features of the samples in a directory, from the file
+// machine.txt there: num_machine_features numbers, in the order listed in
+// NetworkSize.h. Without that file they are zero (unknown).
+const vector<float> &machine_features_for(const string &sample_path) {
+    static map<string, vector<float>> cache;
+    const size_t slash = sample_path.find_last_of("/\\");
+    const string dir = slash == string::npos ? "." : sample_path.substr(0, slash);
+    auto it = cache.find(dir);
+    if (it == cache.end()) {
+        vector<float> m(num_machine_features, 0.0f);
+        std::ifstream f(dir + "/machine.txt");
+        for (float &x : m) {
+            f >> x;
+        }
+        if (f.fail() && f.is_open()) {
+            std::cerr << "Expected " << num_machine_features << " numbers in " << dir << "/machine.txt\n";
+            exit(1);
+        }
+        it = cache.emplace(dir, std::move(m)).first;
+    }
+    return it->second;
+}
+
 map<int, PipelineSample> load_samples(const Flags &flags) {
     map<int, PipelineSample> result;
     vector<float> scratch(10 * 1024 * 1024);
@@ -183,7 +206,7 @@ map<int, PipelineSample> load_samples(const Flags &flags) {
         file.read((char *)(scratch.data()), scratch.size() * sizeof(float));
         const size_t floats_read = file.gcount() / sizeof(float);
         const size_t num_features = floats_read - 3;
-        const size_t features_per_stage = head2_w + (head1_w + 1) * head1_h;
+        const size_t features_per_stage = num_schedule_features + (head1_w + 1) * head1_h;
         file.close();
         // Note we do not check file.fail(). The various failure cases
         // are handled below by checking the number of floats read. We
@@ -227,7 +250,7 @@ map<int, PipelineSample> load_samples(const Flags &flags) {
             for (size_t i = 0; i < num_stages; i++) {
                 for (int x = 0; x < head1_w; x++) {
                     for (int y = 0; y < head1_h; y++) {
-                        float f = scratch[i * features_per_stage + (x + 1) * 7 + y + head2_w];
+                        float f = scratch[i * features_per_stage + (x + 1) * 7 + y + num_schedule_features];
                         if (f < 0 || std::isnan(f)) {
                             std::cout << "Negative or NaN pipeline feature: " << x << " " << y << " " << i << " " << f << "\n";
                         }
@@ -244,7 +267,7 @@ map<int, PipelineSample> load_samples(const Flags &flags) {
             schedule_hash =
                 hash_floats(schedule_hash,
                             &scratch[i * features_per_stage],
-                            &scratch[i * features_per_stage + head2_w]);
+                            &scratch[i * features_per_stage + num_schedule_features]);
         }
 
         auto it = ps.schedules.find(schedule_hash);
@@ -272,9 +295,13 @@ map<int, PipelineSample> load_samples(const Flags &flags) {
             sample.schedule_id = schedule_id;
             sample.schedule_features = Buffer<float>(head2_w, num_stages);
 
+            const vector<float> &machine = machine_features_for(s);
             bool ok = true;
             for (size_t i = 0; i < num_stages; i++) {
-                for (int x = 0; x < head2_w; x++) {
+                for (int x = 0; x < num_machine_features; x++) {
+                    sample.schedule_features(num_schedule_features + x, i) = machine[x];
+                }
+                for (int x = 0; x < num_schedule_features; x++) {
                     float f = scratch[i * features_per_stage + x];
                     if (f < 0 || f > 1e14 || std::isnan(f)) {
                         std::cout << "Negative or implausibly large schedule feature: " << i << " " << x << " " << f << "\n";

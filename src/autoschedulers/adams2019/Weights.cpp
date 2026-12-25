@@ -61,20 +61,30 @@ bool Weights::load(std::istream &i) {
         return false;
     }
 
-    const auto load_one = [&i](Buffer<float> &buf) -> bool {
+    // Weights without machine features have a narrower last dimension. The
+    // missing entries are set to zero, which ignores those features.
+    const auto load_one = [&i](Buffer<float> &buf, int narrower_extent = 0) -> bool {
         uint32_t dimension_count;
         i.read((char *)&dimension_count, sizeof(dimension_count));
         if (i.fail() || dimension_count != (uint32_t)buf.dimensions()) {
             return false;
         }
+        Buffer<float> dst = buf;
         for (uint32_t d = 0; d < dimension_count; d++) {
             uint32_t extent;
             i.read((char *)&extent, sizeof(extent));
-            if (i.fail() || (int)extent != buf.extent(d)) {
+            if (i.fail()) {
                 return false;
             }
+            if ((int)extent != buf.extent(d)) {
+                if (d + 1 != dimension_count || (int)extent != narrower_extent) {
+                    return false;
+                }
+                buf.fill(0.0f);
+                dst = buf.cropped((int)d, 0, (int)extent);
+            }
         }
-        i.read((char *)(buf.data()), buf.size_in_bytes());
+        i.read((char *)(dst.data()), dst.size_in_bytes());
         if (i.fail()) {
             return false;
         }
@@ -87,7 +97,7 @@ bool Weights::load(std::istream &i) {
     if (!load_one(head1_bias)) {
         return false;
     }
-    if (!load_one(head2_filter)) {
+    if (!load_one(head2_filter, num_schedule_features)) {
         return false;
     }
     if (!load_one(head2_bias)) {
@@ -178,13 +188,21 @@ bool Weights::save_to_file(const std::string &filename) const {
 }
 
 bool Weights::load_from_dir(const std::string &dir) {
-    const auto buffer_from_file = [](const std::string &filename, Buffer<float> &buf) -> bool {
+    // As in load(), a file holding only the first narrower_extent entries of
+    // the last dimension leaves the rest zero.
+    const auto buffer_from_file = [](const std::string &filename, Buffer<float> &buf, int narrower_extent = 0) -> bool {
         std::ifstream i(filename, std::ios_base::binary);
         i.read((char *)(buf.data()), buf.size_in_bytes());
-        i.close();
-        if (i.fail()) {
+        const size_t got = (size_t)i.gcount();
+        if (got == buf.size_in_bytes()) {
+            return true;
+        }
+        const int last = buf.dimensions() - 1;
+        if (narrower_extent == 0 || got != buf.cropped(last, 0, narrower_extent).size_in_bytes()) {
             return false;
         }
+        Buffer<float> tail = buf.cropped(last, narrower_extent, buf.extent(last) - narrower_extent);
+        tail.fill(0.0f);
         return true;
     };
 
@@ -194,7 +212,7 @@ bool Weights::load_from_dir(const std::string &dir) {
     if (!buffer_from_file(dir + "/head1_conv1_bias.data", head1_bias)) {
         return false;
     }
-    if (!buffer_from_file(dir + "/head2_conv1_weight.data", head2_filter)) {
+    if (!buffer_from_file(dir + "/head2_conv1_weight.data", head2_filter, num_schedule_features)) {
         return false;
     }
     if (!buffer_from_file(dir + "/head2_conv1_bias.data", head2_bias)) {

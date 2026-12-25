@@ -95,3 +95,23 @@ target_include_directories(
 target_link_libraries(adams2019_test_function_dag PRIVATE Halide::Plugin)
 
 add_halide_test(adams2019_test_function_dag GROUPS adams2019 autoschedulers_cpu)
+
+# test_weights
+add_executable(
+    adams2019_test_weights
+    test_weights.cpp
+    ${Halide_SOURCE_DIR}/src/autoschedulers/adams2019/Weights.cpp
+)
+target_include_directories(
+    adams2019_test_weights
+    PRIVATE ${Halide_SOURCE_DIR}/src/autoschedulers/adams2019
+)
+target_link_libraries(adams2019_test_weights PRIVATE Halide::Plugin)
+
+add_halide_test(
+    adams2019_test_weights
+    COMMAND
+        adams2019_test_weights
+        "${Halide_SOURCE_DIR}/src/autoschedulers/adams2019/baseline.weights"
+    GROUPS adams2019 autoschedulers_cpu
+)

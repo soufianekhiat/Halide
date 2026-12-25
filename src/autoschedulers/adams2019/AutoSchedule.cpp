@@ -596,7 +596,15 @@ struct Adams2019 {
             parser.parse("disable_memoized_features", &params.disable_memoized_features);
             parser.parse("disable_memoized_blocks", &params.disable_memoized_blocks);
             parser.parse("memory_limit", &params.memory_limit);
+            parser.parse("vector_bytes", &params.vector_bytes);
+            parser.parse("cores", &params.cores);
+            parser.parse("l2_cache_kb", &params.l2_cache_kb);
+            parser.parse("l3_cache_kb", &params.l3_cache_kb);
+            parser.parse("clock_mhz", &params.clock_mhz);
             parser.finish();
+            if (params.vector_bytes == 0) {
+                params.vector_bytes = target.natural_vector_size<float>() * 4;
+            }
         }
         Autoscheduler::generate_schedule(outputs, target, params, results);
         results->autoscheduler_params = params_in;

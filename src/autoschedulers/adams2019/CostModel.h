@@ -53,6 +53,14 @@ struct Adams2019Params {
     /** If >= 0, only consider schedules that allocate at most this much memory (measured in bytes).
      * Formerly HL_AUTOSCHEDULE_MEMORY_LIMIT */
     int64_t memory_limit = -1;
+
+    /** The machine the schedule is for, given to the cost model. Zero means
+     * unknown. vector_bytes defaults to the target's natural vector width. */
+    int vector_bytes = 0;
+    int cores = 0;
+    int l2_cache_kb = 0;
+    int l3_cache_kb = 0;
+    int clock_mhz = 0;
 };
 
 }  // namespace Autoscheduler
