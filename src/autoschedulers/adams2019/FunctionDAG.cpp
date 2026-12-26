@@ -1,5 +1,6 @@
 #include "FunctionDAG.h"
 
+#include <algorithm>
 #include <memory>
 
 #include "ASLog.h"
@@ -170,6 +171,23 @@ class Featurizer : public IRVisitor {
     // just the var names separated by a space.
     Scope<OptionalRational> dlets;
 
+    bool is_loop_invariant(const Expr &e) {
+        return std::none_of(stage.loop.begin(), stage.loop.end(),
+                            [&](const auto &l) { return expr_uses_var(e, l.var, lets); });
+    }
+
+    // The derivative of a min or max. A coordinate clamped to
+    // loop-invariant bounds moves like the coordinate itself, except
+    // outside of those bounds.
+    OptionalRational differentiate_min_max(const Expr &a, const Expr &b, const string &v) {
+        if (is_loop_invariant(b)) {
+            return differentiate(a, v);
+        } else if (is_loop_invariant(a)) {
+            return differentiate(b, v);
+        }
+        return {false, 0, 0};
+    }
+
     OptionalRational differentiate(const Expr &e, const string &v) {
         if (!expr_uses_var(e, v, lets)) {
             return {true, 0, 1};
@@ -226,6 +244,10 @@ class Featurizer : public IRVisitor {
             } else {
                 return {false, 0, 0};
             }
+        } else if (const Min *op = e.as<Min>()) {
+            return differentiate_min_max(op->a, op->b, v);
+        } else if (const Max *op = e.as<Max>()) {
+            return differentiate_min_max(op->a, op->b, v);
         } else if (const Call *op = e.as<Call>()) {
             if (op->is_intrinsic(Call::likely)) {
                 // TODO: Should a likely on one side of a min/max dominate?

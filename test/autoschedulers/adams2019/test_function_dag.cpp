@@ -162,12 +162,57 @@ void test_matmul(const Target &target) {
               << "\n\nwithout_extern:\n " << without_extern.str() << "\n";
 }
 
+// Check the derivatives of the coordinates that f loads from an input w.r.t. x and y.
+bool check_load_strides(const char *name, Func f, const Target &target, const std::string &expected) {
+    f.set_estimates({{0, 100}, {0, 100}});
+    Halide::Internal::Autoscheduler::FunctionDAG d({f.function()}, target);
+
+    std::ostringstream actual;
+    for (const auto &e : d.edges) {
+        if (e.producer->is_input) {
+            for (const auto &j : e.load_jacobians) {
+                j.dump(actual, "");
+            }
+        }
+    }
+    if (actual.str() != expected) {
+        std::cerr << name << " has load strides:\n"
+                  << actual.str() << "instead of:\n"
+                  << expected;
+        return false;
+    }
+    return true;
+}
+
+bool test_clamped_loads(const Target &target) {
+    Var x("x"), y("y");
+    ImageParam im(Float(32), 2);
+    im.set_estimates({{0, 100}, {0, 100}});
+
+    const std::string pointwise = "  [ 1   0  ]\n  [ 0   1  ]\n\n";
+    Func clamped("clamped"), edge("edge"), mixed("mixed"), diagonal("diagonal");
+    clamped(x, y) = im(clamp(x, 0, 99), clamp(y, 0, 99));
+    edge(x, y) = BoundaryConditions::repeat_edge(im)(x, y);
+    mixed(x, y) = im(clamp(2 * x, 0, 99), max(y, 3));
+    // Which of the two loops moves this load depends on x and y.
+    diagonal(x, y) = im(min(x, y), y);
+
+    bool ok = check_load_strides("clamp", clamped, target, pointwise);
+    ok &= check_load_strides("repeat_edge", edge, target, pointwise);
+    ok &= check_load_strides("scaled clamp", mixed, target, "  [ 2   0  ]\n  [ 0   1  ]\n\n");
+    ok &= check_load_strides("min of two loops", diagonal, target, "  [ _   _  ]\n  [ 0   1  ]\n\n");
+    return ok;
+}
+
 int main(int argc, char **argv) {
     // Use a fixed target for the analysis to get consistent results from this test.
     Target target("x86-64-linux-sse41-avx-avx2");
 
     test_coeff_wise(target);
     test_matmul(target);
+    if (!test_clamped_loads(target)) {
+        return 1;
+    }
 
     std::cout << "Success!\n";
     return 0;
