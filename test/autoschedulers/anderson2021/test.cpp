@@ -372,6 +372,21 @@ int main(int argc, char **argv) {
         }
 
         if (true) {
+            // A kernel size computed from a scalar input with strict_float
+            ImageParam im(Float(32), 2);
+            Param<float> scale;
+            Func f("f"), blur("blur");
+            f(x, y) = im(x, y) * 2;
+            RDom r(0, cast<int>(ceil(4 * strict_float(1.0f / scale))));
+            blur(x, y) += f(x + r, y);
+
+            im.set_estimates({{0, 1008}, {0, 1000}});
+            scale.set_estimate(0.5f);
+            blur.set_estimates({{0, 1000}, {0, 1000}});
+            Pipeline(blur).apply_autoscheduler(target, params);
+        }
+
+        if (true) {
             ImageParam im(Float(32), 2);
 
             // A convolution pyramid

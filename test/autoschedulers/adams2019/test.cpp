@@ -903,6 +903,35 @@ int main(int argc, char **argv) {
         }
     }
 
+    // A kernel size computed from a scalar input with strict_float
+    if (true) {
+        Pipeline p1;
+        Pipeline p2;
+        for (int test_condition = 0; test_condition < 2; test_condition++) {
+            ImageParam im(Float(32), 2);
+            Param<float> scale;
+            Func f("f"), blur("blur");
+            f(x, y) = im(x, y) * 2;
+            RDom r(0, cast<int>(ceil(4 * strict_float(1.0f / scale))));
+            blur(x, y) += f(x + r, y);
+
+            im.set_estimates({{0, 1008}, {0, 1000}});
+            scale.set_estimate(0.5f);
+            blur.set_estimates({{0, 1000}, {0, 1000}});
+
+            if (test_condition) {
+                p2 = Pipeline(blur);
+            } else {
+                p1 = Pipeline(blur);
+            }
+        }
+
+        if (!test_caching(p1, p2, target)) {
+            std::cerr << "Caching check failed on strict_float kernel size" << std::endl;
+            return 1;
+        }
+    }
+
     std::cout << "Success!\n";
     return 0;
 }
