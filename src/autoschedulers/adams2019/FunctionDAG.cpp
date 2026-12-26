@@ -351,7 +351,9 @@ void BoundContents::validate() const {
 }
 
 BoundContents::Layout::~Layout() {
-    internal_assert(num_live == 0)
+    // Some are still live if an error is unwinding the stack. Asserting then
+    // would terminate the process and hide that error.
+    internal_assert(num_live == 0 || std::uncaught_exceptions() > 0)
         << "Destroying a Layout without returning all the BoundContents. "
         << num_live << " are still live\n";
     for (auto *b : pool) {
@@ -602,6 +604,14 @@ FunctionDAG::FunctionDAG(const vector<Function> &outputs, const Target &target) 
             } else {
                 return op;
             }
+        }
+
+        // The simplifier doesn't fold strict float intrinsics. Estimates
+        // don't need exact rounding, so use the ordinary operators.
+        Expr visit(const Call *op) override {
+            Expr expr = IRMutator::visit(op);
+            const Call *call = expr.as<Call>();
+            return call && call->is_strict_float_intrinsic() ? unstrictify_float(call) : expr;
         }
     } apply_param_estimates;
 
