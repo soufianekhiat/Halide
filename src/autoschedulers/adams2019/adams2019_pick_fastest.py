@@ -7,6 +7,17 @@ machine, and writes the schedule with the lowest median runtime.
 
 The generator must give estimates for all its inputs and outputs: they are the
 sizes the schedules are benchmarked on. Run it on an otherwise idle machine.
+
+With an installed Halide, from its share/tools directory:
+
+    python adams2019_pick_fastest.py --generator my.generator --pipeline my_filter
+        --plugin ../../lib/libautoschedule_adams2019.so
+        --halide-include ../../include --rungen-main RunGenMain.cpp
+        --work-dir candidates --output my_filter.schedule.h
+        input.type=float32
+
+To use the result, include the header in the generator and call
+apply_schedule_my_filter(get_pipeline(), get_target()) after its algorithm.
 """
 
 import argparse
