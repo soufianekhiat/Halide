@@ -865,6 +865,27 @@ public:
             }
         }
 
+        // A stage may only rely on the next stage of the same Func to cover its
+        // dependence on earlier stages if the next stage always reads that Func.
+        for (size_t i = 0; i < stages.size(); i++) {
+            if (stages[i].pure_dims_shared_with_next_stage.empty()) {
+                continue;
+            }
+            internal_assert(i + 1 < stages.size() && stages[i + 1].func.same_as(stages[i].func));
+            bool next_reads_func = false;
+            for (const auto &cond_val : stages[i + 1].exprs) {
+                if (is_const_one(cond_val.cond)) {
+                    visit_with(cond_val.value, [&](auto *self, const Call *op) {
+                        next_reads_func |= op->name == stages[i].name;
+                        self->visit_base(op);
+                    });
+                }
+            }
+            if (!next_reads_func) {
+                stages[i].pure_dims_shared_with_next_stage.clear();
+            }
+        }
+
         // Dump the stages post-inlining for debugging
         debug(4) << [&] {
             std::ostringstream s;
